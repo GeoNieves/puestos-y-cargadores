@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#00463c">
+<meta name="description" content="Dónde se sienta cada alumno, qué PC usa y cómo repartir los cargadores.">
+<title>Puestos y cargadores</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+/* VOICE everyday classroom tool, used standing up with a phone in one hand
+   IDEA the seating chart a teacher sketches on the board: real tables seen from above, PC tags, charger stickers
+   PICTURE the room itself: wooden tables pushed together into islands, seats around them, coloured by shared charger
+   COLOUR chalkboard green band, wood tables, charger sticker colours, coral for trouble and handles
+   TYPE Inter Tight 700 for titles and PC numbers + Inter
+   LAYOUT green band with class tabs, progress and today's chargers; plan (or list) below; carry list after it */
+/* plain colour variables (not light-dark()) so older Android WebViews show the right colours */
+:root{color-scheme:light dark;--bg:#ffffff;--ink:#10231f;--mute:#53665f;--card:#f2f6f4;--line:#d5e0db;--floor:#f7faf8;--wood:#ead9bb;--woodline:#b8a27a;--woodink:#7a6640;--green:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--done:#dff1cc;--doneink:#1d4d1a;--wbg:#fff0ec;--wline:#ffc9bd;--tbg:#eef7e0;--tline:#cfe6ae;--err:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1b18;--ink:#e7f1ed;--mute:#9db3ab;--card:#162925;--line:#2a423c;--floor:#0b1714;--wood:#3d3424;--woodline:#76653f;--woodink:#cdb98e;--done:#1f3f2a;--doneink:#cdeeb8;--wbg:#3a1c16;--wline:#6b3226;--tbg:#1d3322;--tline:#335a3a;--err:#ff9d8c}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,Roboto,system-ui,sans-serif;overflow-x:hidden;padding-bottom:env(safe-area-inset-bottom)}
+h1,h2,h3,.pc,.big{font-family:"Inter Tight",Inter,Roboto,system-ui,sans-serif;letter-spacing:-.02em}
+.top{background:var(--green);color:#fff;padding:calc(20px + env(safe-area-inset-top)) max(4vw,16px,env(safe-area-inset-right)) 18px max(4vw,16px,env(safe-area-inset-left))}
+.top h1{margin:0 0 12px;font-size:clamp(28px,5vw,40px);line-height:1.05}
+.tabs{display:flex;flex-wrap:wrap;gap:8px}
+.tab{display:flex;flex-direction:column;justify-content:center;min-height:48px;padding:6px 14px;border-radius:12px;background:rgba(255,255,255,.1);color:#fff;text-decoration:none;font-weight:600;line-height:1.2;border:1px solid rgba(255,255,255,.18)}
+.tab small{font-weight:400;font-size:13px;opacity:.8}
+.tab[aria-current=page]{background:var(--lime);color:var(--green);border-color:var(--lime)}
+.tab:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,[role=button]:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.stat{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:16px}
+.big{font-size:clamp(30px,6vw,44px);font-weight:700;line-height:1}
+.big span{font-size:16px;font-family:Inter,sans-serif;font-weight:500;opacity:.85;letter-spacing:0}
+.bar{flex:1 1 160px;height:10px;border-radius:6px;background:rgba(255,255,255,.18);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--lime);transition:width .3s}
+.pill{display:inline-block;padding:4px 10px;border-radius:20px;font-size:14px;font-weight:600;background:rgba(255,255,255,.14);white-space:nowrap}
+.pill.bad{background:var(--coral);color:#2a0b05}
+.chg{display:flex;align-items:center;gap:8px;font-weight:600}
+.chg b{font-family:"Inter Tight",sans-serif;font-size:28px;min-width:1.4em;text-align:center}
+.sb{font:inherit;font-size:22px;font-weight:700;width:44px;height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:#fff;cursor:pointer;line-height:1}
+main{padding:20px max(4vw,16px) 40px;max-width:1240px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.seat{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-left:10px solid var(--c);border-radius:12px;padding:10px 12px 12px;cursor:pointer;min-height:132px}
+.seat:hover{border-color:var(--mute);border-left-color:var(--c)}
+.num{font-size:13px;color:var(--mute)}
+.pc{font-size:30px;font-weight:700;line-height:1.05}
+.nm{font-weight:600;font-size:17px}
+.chip{margin-top:auto;font-size:13px;padding:3px 8px;border-radius:6px;background:var(--c);color:#1a1a1a;font-weight:600}
+.ok{display:none;position:absolute;top:8px;right:10px;font-weight:700;font-size:14px;color:var(--doneink)}
+.seat.on{background:var(--done);border-color:var(--done);border-left-color:var(--c)}
+.seat.on .ok{display:block}
+.seat.on .pc,.seat.on .nm{color:var(--doneink)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 0}
+.lbl{font-weight:600;margin-right:4px}
+.btn{font:inherit;font-weight:600;font-size:15px;min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.btn svg{flex:none}
+.btn.pri{background:var(--green);color:#fff;border-color:var(--green)}
+.btn.warn{background:var(--coral);color:#2a0b05;border-color:var(--coral)}
+.btn[aria-pressed=true]{background:var(--lime);color:var(--green);border-color:var(--green)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg .btn{border:0;border-radius:0}
+.seg .btn+.btn{border-left:1px solid var(--line)}
+.panel{margin-top:28px;padding:18px;border-radius:14px;border:1px solid var(--line);background:var(--card)}
+.panel h2{margin:0 0 4px;font-size:24px;line-height:1.1}
+.panel p{margin:6px 0;color:var(--mute)}
+.carry{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-top:10px}
+.ci{display:flex;align-items:center;gap:10px;font:inherit;color:inherit;text-align:left;min-height:52px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+.ci b{font-family:"Inter Tight",sans-serif;font-size:20px;white-space:nowrap}
+.box{flex:none;width:24px;height:24px;border-radius:6px;border:2px solid var(--mute);display:grid;place-items:center;font-weight:700;font-size:15px}
+.ci.on{background:var(--done);border-color:var(--done)}
+.ci.on .box{background:var(--green);border-color:var(--green);color:#fff}
+.note{font-size:14px;color:var(--mute)}
+.msg{padding:28px 0;color:var(--mute);font-size:17px}
+.warns{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.warns li{padding:8px 12px;border-radius:10px;background:var(--wbg);border:1px solid var(--wline);font-size:15px}
+.warns li.tip{background:var(--tbg);border-color:var(--tline)}
+.empty{margin-top:16px;padding:28px;border-radius:14px;border:2px dashed var(--line);text-align:center}
+.empty h2{margin:0 0 6px}
+.empty p{color:var(--mute);margin:0 0 14px}
+.sv{font-size:14px;font-weight:600;color:var(--mute);white-space:nowrap}
+.sv.bad{color:var(--err)}
+.top .sv.bad{color:#fff;background:var(--coral)}
+.days{display:flex;gap:4px;flex-wrap:wrap}
+.dy{font:inherit;font-weight:700;width:40px;height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--mute);cursor:pointer}
+.dy[aria-pressed=true]{background:var(--green);color:#fff;border-color:var(--green)}
+.x:disabled{opacity:.35;cursor:default}
+.x.warn{background:var(--coral);color:#2a0b05;border-color:var(--coral);font-size:15px;font-weight:600;padding:0 10px}
+.steps{margin:0 0 16px;padding-left:22px;color:var(--ink)}
+.steps li{margin:4px 0}
+.welcome{margin-top:4px;text-align:left}
+.welcome h3{margin:22px 0 4px}
+.er .bk{flex:1 1 100%}
+.about{margin-top:28px;color:var(--mute);font-size:14px}
+/* edit bar: stays on screen while the plan scrolls */
+.ebar{position:sticky;top:0;z-index:4;background:var(--bg);padding:10px 0 8px;border-bottom:1px solid var(--line)}
+.ebar .row{margin-top:8px}
+.ebar .row:first-child{margin-top:0}
+.ebar .btn{min-height:42px;padding:6px 12px}
+.ctx{padding:10px 12px;border-radius:12px;background:var(--card);border:2px solid var(--coral)}
+.ctx.idle{border-color:var(--line)}
+.ctx .row{margin-top:6px}
+.ctx .row:first-child{margin-top:0}
+.ctx .chg{color:var(--ink)}
+.ctx .sb{color:var(--ink);background:var(--bg);border-color:var(--line);width:42px;height:42px}
+.ctx .chg b{font-size:22px}
+/* plan */
+.planwrap{position:relative;margin-top:12px}
+.planbox{overflow:auto;border:1px solid var(--line);border-radius:14px;background:var(--floor);max-height:72vh}
+.planbox.edit{background-image:radial-gradient(var(--line) 1.2px,transparent 1.2px);background-size:22px 22px}
+.planbox svg{display:block;margin:0 auto}
+.zoom{position:absolute;top:8px;right:8px;display:flex;gap:4px;z-index:2}
+.zoom button{font:inherit;font-weight:700;font-size:18px;min-width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;padding:0 10px}
+.zoom button.t{font-size:14px}
+svg text{font-family:Inter,system-ui,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.tbody{fill:var(--wood);stroke:var(--woodline);stroke-width:2}
+.edit .tb{cursor:grab;touch-action:none}
+.edit .st{touch-action:none}
+.tb.sel .tbody{stroke:var(--coral);stroke-width:5}
+.rstem{stroke:var(--coral);stroke-width:3;stroke-dasharray:4 4}
+.rh{cursor:grab;touch-action:none}
+.rh circle{fill:var(--bg);stroke:var(--coral);stroke-width:4}
+.rh text{font-size:26px;font-weight:700;fill:var(--coral)}
+.hdl{fill:var(--coral);stroke:var(--bg);stroke-width:3;cursor:nwse-resize;touch-action:none}
+.tb[style] .tbody{fill:var(--tc)}
+.ilab.dk{fill:#3a3020}
+.sep{stroke:var(--coral);stroke-width:6;stroke-dasharray:10 6;stroke-linecap:round;pointer-events:none}
+.lk{font-size:13px}
+.nmf{display:flex;align-items:center;gap:8px;font-weight:600}
+.nmf input{font:inherit;font-size:16px;width:150px;min-height:40px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.sw{display:flex;gap:4px}
+.swb{width:34px;height:34px;border-radius:8px;border:2px solid var(--line);background:var(--sw);cursor:pointer;padding:0}
+.swb[aria-pressed=true]{border:3px solid var(--ink)}
+.ilab{fill:var(--woodink);font-family:"Inter Tight",sans-serif;font-weight:700;font-size:20px}
+.link{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:18;opacity:.55}
+.st{cursor:pointer}
+.sc{fill:var(--bg);stroke:var(--c);stroke-width:7}
+.st:hover .sc{fill:var(--card)}
+.st.on .sc{fill:var(--done)}
+.sp{font-family:"Inter Tight",sans-serif;font-weight:700;font-size:21px;fill:var(--ink)}
+.sn{font-weight:600;font-size:12px;fill:var(--mute)}
+.st.on .sp,.st.on .sn{fill:var(--doneink)}
+.st.free .sc{fill:var(--bg);fill-opacity:.6;stroke:var(--mute);stroke-width:2;stroke-dasharray:6 5}
+.st.free .sn{font-weight:500}
+.bdg{fill:var(--c);stroke:var(--bg);stroke-width:2}
+.bdt{font-weight:700;font-size:12px;fill:#1a1a1a}
+.tm{fill:var(--green);stroke:var(--bg);stroke-width:2}
+.tmt{font-weight:700;font-size:12px;fill:#fff}
+.ck{font-weight:700;font-size:14px;fill:var(--doneink)}
+.ring{fill:none;stroke:var(--coral);stroke-width:5;stroke-dasharray:8 5}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:14px;color:var(--mute)}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:50%;border:4px solid var(--c);vertical-align:-2px;margin-right:6px}
+.legend i.l{width:30px;border-radius:8px;border:0;height:12px;background:var(--c);opacity:.7}
+.tray{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px}
+.tray .btn{min-height:40px;padding:6px 12px}
+.teamgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-top:10px}
+.teamgrid label{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 6px 6px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:600}
+.teams{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.team{padding:6px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);font-size:15px}
+.team b{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--green);color:#fff;font-size:13px;margin-right:6px}
+h2.sec{font-size:22px;margin:30px 0 4px}
+select.tsel{font:inherit;font-size:16px;min-height:40px;padding:4px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+/* edit tab */
+.ed h2{font-size:22px;margin:28px 0 8px}
+.ed section{border-top:1px solid var(--line)}
+.er{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.er input[type=text],.er input[type=number],.er select{font:inherit;font-size:16px;min-height:44px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.er input[type=text]{flex:1 1 160px}
+.er input[type=number]{width:90px}
+.er label{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.er input[type=checkbox]{width:22px;height:22px;accent-color:var(--green)}
+.who{flex:1 1 200px;font-size:14px;color:var(--mute)}
+.x{font:inherit;min-width:44px;min-height:44px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--mute);cursor:pointer;font-size:18px}
+.bk{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#2a0b05;color:#fff;padding:10px 16px;border-radius:10px;font-size:15px;display:none;max-width:calc(100% - 32px);z-index:5}
+@media(max-width:600px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.seat{min-height:120px}.pc{font-size:26px}.ebar .btn{font-size:14px}
+  .ebar .row,.ctx .row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.ebar .tx,.ebar .lbl,.ctx .note{display:none}.ebar .done{order:-1;margin-left:0!important}.ctx b{white-space:nowrap}.ebar .row>*,.ctx .row>*{flex:none}.ctx{padding:8px}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+<h1>Puestos y cargadores</h1>
+<nav class="tabs" id="tabs"></nav>
+<div class="stat" id="stat"></div>
+</header>
+<main id="main"><p class="msg">Cargando los datos…</p></main>
+<div class="toast" id="toast" role="status"></div>
+<script src="capacitor.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const PAL=['#c6e377','#8fd3f4','#c3b1e1','#f2d16b','#8ee3c8','#f7a8c8'];
+const OWN='#f4a259',NONE='#ff6f59';
+const TEAMS='ABCDEFGHIJ'.split('');
+const SHAPES={rect:'Rectangular',hex:'Hexagonal',oct:'Octogonal',circle:'Redonda'};
+const DEF={rect:{w:150,h:70,n:2,sides:1},hex:{w:150,h:150,n:6},oct:{w:180,h:180,n:8},circle:{w:130,h:130,n:6}};
+const ICON={rect:'<rect x="2" y="7" width="20" height="10" rx="2"/>',hex:'<polygon points="2,12 7,3.5 17,3.5 22,12 17,20.5 7,20.5"/>',oct:'<polygon points="8,2 16,2 22,8 22,16 16,22 8,22 2,16 2,8"/>',circle:'<circle cx="12" cy="12" r="10"/>',seat:'<circle cx="12" cy="12" r="8" stroke-dasharray="4 3"/>'};
+const icon=s=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${ICON[s]}</svg>`;
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const uid=p=>(p||'t')+Math.random().toString(36).slice(2,9);
+const clone=o=>JSON.parse(JSON.stringify(o));
+let cfg=null,prog={},view='',armReset=false,armRestore=false,keepRs='',armDel=null;
+let editPlan=false,selT=null,selS=null,selTray=null,zoom=1,drag=null,undo=null,lastView='';
+const modes={};
+const getMode=id=>{try{return modes[id]||localStorage.getItem('modo:'+id)}catch(e){return modes[id]}};
+const setMode=(id,m)=>{modes[id]=m;try{localStorage.setItem('modo:'+id,m)}catch(e){}};
+const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',4500)};
+
+/* ---------- saving: everything stays on this device ---------- */
+const KEY='pyc1:',VERSION='1.0';
+const sget=k=>{try{const v=localStorage.getItem(KEY+k);return v?JSON.parse(v):null}catch(e){return null}};
+let svState='ok';
+const svHTML=()=>svState==='bad'?'⚠ No se ha podido guardar':'✓ Guardado';
+function setSv(s){svState=s;document.querySelectorAll('.sv').forEach(e=>{e.textContent=svHTML();e.classList.toggle('bad',s==='bad')})}
+function save(path,data){let ok=true;
+  try{localStorage.setItem(KEY+path,JSON.stringify(data))}catch(e){ok=false;console.error('No se pudo guardar',path,e);toast('No se pudo guardar en este dispositivo. ¿Queda espacio libre?')}
+  setSv(ok?'ok':'bad');return ok}
+const saveCfg=()=>save('app/config',cfg);
+function progOf(id){const p=prog[id];return p&&p.date===today()?{placed:[...(p.placed||[])],collected:[...(p.collected||[])]}:{placed:[],collected:[]}}
+function setProg(id,p){prog[id]={date:today(),placed:p.placed,collected:p.collected};save('progress/'+id,prog[id])}
+const grp=id=>(cfg.groups||[]).find(g=>g.id===id);
+const maxShare=()=>Math.max(1,Number(cfg.maxShare)||3);
+
+/* ---------- classes, days and the order they are taught in ---------- */
+const DAYS=[[1,'L','lunes'],[2,'M','martes'],[3,'X','miércoles'],[4,'J','jueves'],[5,'V','viernes'],[6,'S','sábado'],[0,'D','domingo']];
+const wdOf=g=>Array.isArray(g.wd)?g.wd:[];
+const dayName=d=>(DAYS.find(x=>x[0]===d)||[0,'',''])[2];
+function daysTxt(g){const n=DAYS.filter(d=>wdOf(g).includes(d[0]));if(!n.length)return'sin días';if(n.length>2)return n.map(d=>d[1]).join(' · ');return n.map(d=>d[2]).join(' y ')}
+const isToday=g=>wdOf(g).includes(new Date().getDay());
+const label=g=>esc(g.name)+'<small>'+(isToday(g)?'Hoy · ':'')+esc(daysTxt(g))+'</small>';
+function defView(){const t=cfg.groups.filter(isToday);return(t[0]||cfg.groups[0]||{}).id||'inicio'}
+// the day used for "what comes next": today if the class is today, otherwise its first day
+function dayOf(g){const d=new Date().getDay(),w=wdOf(g);return w.includes(d)?d:(DAYS.find(x=>w.includes(x[0]))||[null])[0]}
+function seq(g){const d=dayOf(g);return d==null?[g]:cfg.groups.filter(o=>wdOf(o).includes(d))}
+const nextOf=g=>{const s=seq(g);return s[s.indexOf(g)+1]||null};
+const prevOf=g=>{const s=seq(g),i=s.indexOf(g);return i>0?s[i-1]:null};
+function parseDays(txt,id){ // older copies kept the days as text, e.g. "L y X" or "lunes y miércoles"
+  const s=String(txt||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''),out=new Set();
+  [['lun',1],['mar',2],['mie',3],['jue',4],['vie',5],['sab',6],['dom',0]].forEach(([w,d])=>{if(s.includes(w))out.add(d)});
+  if(!out.size)s.split(/[^a-z]+/).forEach(w=>{const d={l:1,m:2,x:3,j:4,v:5,s:6,d:0}[w];if(d!=null)out.add(d)});
+  return[...out]}
+function migrateCfg(c){
+  c=c&&typeof c==='object'&&!Array.isArray(c)?c:{};
+  c.pcs=Array.isArray(c.pcs)?c.pcs.filter(p=>p&&p.n!==''&&p.n!=null&&!isNaN(Number(p.n))).map(p=>({n:Number(p.n),needs:!!p.needs})):[];
+  c.groups=Array.isArray(c.groups)?c.groups.filter(g=>g&&typeof g==='object'):[];
+  c.chargers=Math.max(0,Number(c.chargers)||0);c.maxShare=Math.max(1,Number(c.maxShare)||3);
+  const ids=new Set();
+  c.groups.forEach((g,i)=>{if(!g.id||ids.has(g.id))g.id=uid('c');ids.add(g.id);g.name=String(g.name||'Clase '+(i+1));
+    g.students=Array.isArray(g.students)?g.students.filter(s=>s&&typeof s==='object'):[];
+    if(!Array.isArray(g.wd))g.wd=parseDays(g.days,g.id);delete g.days});
+  // the first web version kept apart which class goes first: put it before the others on its days
+  const f=c.groups.findIndex(g=>g.id===c.firstMW);
+  if(f>=0){const fw=c.groups[f].wd,o=c.groups.findIndex(g=>g.wd.some(d=>fw.includes(d)));if(o>=0&&o<f){const[x]=c.groups.splice(f,1);c.groups.splice(o,0,x)}}
+  delete c.firstMW;return c}
+
+/* ---------- students, teams ---------- */
+function studs(g){
+  const need=new Map((cfg.pcs||[]).map(p=>[Number(p.n),!!p.needs])),seen=new Set();
+  return(g.students||[]).map(s=>{const name=String(s.name||'').trim(),pc=s.pc===''||s.pc==null?null:Number(s.pc);return{name,pc,needs:pc!=null&&need.get(pc)===true,team:String(s.team||'')}})
+    .filter(s=>s.name&&!seen.has(s.name)&&seen.add(s.name));
+}
+function teamsOf(g){const m=new Map();studs(g).forEach(s=>{if(s.team){if(!m.has(s.team))m.set(s.team,[]);m.get(s.team).push(s.name)}});return[...m].filter(([,ms])=>ms.length>1).sort((a,b)=>a[0].localeCompare(b[0]))}
+
+/* ---------- geometry: tables are furniture, seats are their own points ---------- */
+const SD=68,R2=SD/2,OFF=R2+8,ADJ=165,JOIN=12;
+const rad=d=>(d||0)*Math.PI/180,r5=v=>Math.round(v/5)*5;
+function verts(t){const a=t.w/2,b=t.h/2;if(t.shape==='rect')return[[-a,-b],[a,-b],[a,b],[-a,b]];const s=t.shape==='hex'?6:t.shape==='oct'?8:28,o=t.shape==='oct'?22.5:0;return Array.from({length:s},(_,k)=>{const q=rad(o+k*360/s);return[a*Math.cos(q),b*Math.sin(q)]})}
+const toAbs=(t,[x,y])=>{const c=Math.cos(rad(t.rot)),s=Math.sin(rad(t.rot));return[t.x+x*c-y*s,t.y+x*s+y*c]};
+const toLoc=(t,[x,y])=>{const c=Math.cos(rad(t.rot)),s=Math.sin(rad(t.rot)),dx=x-t.x,dy=y-t.y;return[dx*c+dy*s,-dx*s+dy*c]};
+function genPos(t,n){const a=t.w/2,b=t.h/2,out=[];
+  if(t.shape==='rect'){const sides=t.sides||1;let top=0,bot=0,le=0,ri=0;
+    if(sides===1)bot=n;else if(sides===2){bot=Math.ceil(n/2);top=n-bot}else{if(n>=4){le=ri=1}bot=Math.ceil((n-le-ri)/2);top=n-le-ri-bot}
+    const row=(k,y,dir)=>{for(let i=0;i<k;i++){const j=dir>0?i:k-1-i;out.push([-a+t.w*(j+.5)/k,y])}};
+    row(bot,b+OFF,1);if(ri)out.push([a+OFF,0]);row(top,-b-OFF,-1);if(le)out.push([-a-OFF,0]);
+  }else for(let i=0;i<n;i++){const q=rad(90-i*360/n);out.push([(a+OFF)*Math.cos(q),(b+OFF)*Math.sin(q)])}
+  return out.map(([x,y])=>[Math.round(x),Math.round(y)]);
+}
+function inPoly([x,y],P){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const[xi,yi]=P[i],[xj,yj]=P[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c}
+function segD([px,py],[ax,ay],[bx,by]){const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;let k=l?((px-ax)*dx+(py-ay)*dy)/l:0;k=Math.max(0,Math.min(1,k));return Math.hypot(px-ax-k*dx,py-ay-k*dy)}
+function ptPolyD(p,P){if(inPoly(p,P))return 0;let m=Infinity;for(let i=0;i<P.length;i++)m=Math.min(m,segD(p,P[i],P[(i+1)%P.length]));return m}
+function polyD(A,B){if(A.some(p=>inPoly(p,B))||B.some(p=>inPoly(p,A)))return 0;let m=Infinity;A.forEach(p=>m=Math.min(m,ptPolyD(p,B)));B.forEach(p=>m=Math.min(m,ptPolyD(p,A)));return m}
+
+function contact(A,B){ // length of A's outline lying against B
+  if(polyD(A,B)>JOIN)return 0;let n=0;
+  for(let i=0;i<A.length;i++){const a=A[i],b=A[(i+1)%A.length],k=Math.max(1,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/6));for(let j=0;j<k;j++){const p=[a[0]+(b[0]-a[0])*j/k,a[1]+(b[1]-a[1])*j/k];if(ptPolyD(p,B)<=JOIN)n++}}
+  return n*6}
+const joined=(A,B)=>contact(A,B)>=40||contact(B,A)>=40;
+function layoutOf(g){g.layout=g.layout||{tables:[],seats:[]};migrate(g.layout);return g.layout}
+function migrate(L){ // older plans kept seats inside each table
+  L.tables=L.tables||[];if(L.seats)return;L.seats=[];
+  L.tables.forEach(t=>{const d=DEF[t.shape]||DEF.hex;if(t.w==null){t.w=d.w;t.h=d.h;if(t.shape==='rect'){t.sides=t.sides||2;t.w=Math.max(d.w,Math.ceil((t.n|0)/(t.sides===1?1:2))*76)}}
+    genPos(t,t.n|0).forEach(([lx,ly],i)=>L.seats.push({id:uid('s'),t:t.id,lx,ly,who:(t.who||[])[i]||null}));delete t.who;delete t.n});
+}
+const tOf=(L,id)=>L.tables.find(t=>t.id===id);
+function seatXY(L,s){const t=s.t&&tOf(L,s.t);return t?toAbs(t,[s.lx,s.ly]):[s.lx,s.ly]}
+
+// islands: tables that touch count as one; each seat belongs to the island of its table (or the nearest one)
+function info(L){
+  const T=L.tables,poly=new Map(T.map(t=>[t.id,verts(t).map(p=>toAbs(t,p))])),par=new Map(T.map(t=>[t.id,t.id]));
+  const find=x=>{while(par.get(x)!==x)x=par.get(x);return x};
+  const splits=new Set(L.splits||[]);
+  for(let i=0;i<T.length;i++)for(let j=i+1;j<T.length;j++)if(!splits.has(pairKey(T[i].id,T[j].id))&&joined(poly.get(T[i].id),poly.get(T[j].id)))par.set(find(T[i].id),find(T[j].id));
+  const isl=new Map(),get=k=>{if(!isl.has(k))isl.set(k,{key:k,tables:[],seats:[]});return isl.get(k)};
+  T.forEach(t=>get(find(t.id)).tables.push(t));
+  const pos=new Map();
+  L.seats.forEach(s=>{const p=seatXY(L,s);let k=s.t&&tOf(L,s.t)?find(s.t):null;
+    if(!k){let best=null,bd=R2+45;T.forEach(t=>{const d=ptPolyD(p,poly.get(t.id));if(d<bd){bd=d;best=t}});k=best?find(best.id):'free:'+s.id}
+    get(k).seats.push(s);pos.set(s.id,{x:p[0],y:p[1],k})});
+  const list=[...isl.values()];
+  list.forEach(I=>{const pts=I.tables.length?I.tables.map(t=>[t.x,t.y]):I.seats.map(s=>[pos.get(s.id).x,pos.get(s.id).y]);
+    I.cx=pts.reduce((a,p)=>a+p[0],0)/pts.length;I.cy=pts.reduce((a,p)=>a+p[1],0)/pts.length;
+    const ang=s=>{const p=pos.get(s.id);return(Math.atan2(p.y-I.cy,p.x-I.cx)+Math.PI*2.5)%(Math.PI*2)};
+    I.seats.sort((a,b)=>ang(a)-ang(b));
+    const P=I.seats.map(s=>pos.get(s.id)),n=P.length,gap=i=>Math.hypot(P[i].x-P[(i+1)%n].x,P[i].y-P[(i+1)%n].y);
+    let worst=-1,wg=ADJ;for(let i=0;i<n;i++){const d=n>1?gap(i):0;if(d>wg){wg=d;worst=i}}
+    if(worst<0){I.runs=n?[{seats:I.seats,ring:n>2}]:[]}
+    else{const ord=I.seats.slice(worst+1).concat(I.seats.slice(0,worst+1));I.seats=ord;I.runs=[];let cur=[];
+      ord.forEach((s,i)=>{cur.push(s);const a=pos.get(s.id),b=ord[i+1]&&pos.get(ord[i+1].id);if(!b||Math.hypot(a.x-b.x,a.y-b.y)>ADJ){I.runs.push({seats:cur,ring:false});cur=[]}})}});
+  const byY=[...list].sort((a,b)=>a.cy-b.cy),rows=[];byY.forEach(I=>{const r=rows[rows.length-1];if(r&&I.cy-r[0].cy<160)r.push(I);else rows.push([I])});
+  const ordered=rows.flatMap(r=>r.sort((a,b)=>a.cx-b.cx));
+  let rid=0;ordered.forEach((I,i)=>{I.n=i;const named=I.tables.find(t=>String(t.name||'').trim());I.label=named?String(named.name).trim():String(i+1);I.seats.forEach((s,j)=>{const p=pos.get(s.id);p.isl=i;p.ord=j});I.runs.forEach(R=>{R.id=rid++;R.isl=i;R.seats.forEach((s,j)=>{const p=pos.get(s.id);p.run=R.id;p.ri=j})})});
+const runs=ordered.flatMap(I=>I.runs);
+  return{islands:ordered,runs,pos,poly};
+}
+const pairKey=(a,b)=>a<b?a+'|'+b:b+'|'+a;
+const mesaTxt=l=>/^\d+$/.test(l)?'Mesa '+l:l;
+const touching=(L,t)=>{const P=verts(t).map(q=>toAbs(t,q));return L.tables.filter(o=>o!==t&&joined(P,verts(o).map(q=>toAbs(o,q))))};
+const near=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)<=ADJ;
+function brokenTeams(g,L){
+  if(!L.seats.length)return[];const I=info(L),where=new Map();
+  L.seats.forEach(s=>{if(s.who&&!where.has(s.who))where.set(s.who,I.pos.get(s.id))});
+  return teamsOf(g).filter(([,ms])=>{const ps=ms.map(n=>where.get(n));if(ps.some(p=>!p)||new Set(ps.map(p=>p.isl)).size>1)return true;
+    const seen=new Set([0]),st=[0];while(st.length){const i=st.pop();ps.forEach((p,j)=>{if(!seen.has(j)&&near(ps[i],p)){seen.add(j);st.push(j)}})}return seen.size<ps.length}).map(([k])=>k);
+}
+
+/* ---------- charger plan, from the seating ---------- */
+function plan(g,Lover){
+  const st=studs(g),by=new Map(st.map(s=>[s.name,s])),L=Lover||layoutOf(g),I=info(L),seen=new Set();
+  const buckets=I.runs.map(run=>({run,list:[]}));
+  I.runs.forEach((run,ri)=>run.seats.forEach(seat=>{const s=by.get(seat.who);if(s&&!seen.has(s.name)){seen.add(s.name);const p=I.pos.get(seat.id);s.table=p.isl;s.mesa=I.islands[p.isl].label;s.sid=seat.id;s.xy=[p.x,p.y];buckets[ri].list.push(s)}}));
+  const rest=st.filter(s=>!seen.has(s.name)).sort((a,b)=>(b.needs-a.needs)||((a.pc??9999)-(b.pc??9999)));
+  if(rest.length)buckets.push({run:null,list:rest});
+  const all=buckets.flatMap(b=>b.list);
+  const R=all.filter(s=>s.needs).length,G=all.length-R,C=Math.max(0,Number(cfg.chargers)||0),k=Math.max(0,Math.min(C-R,G));
+  let own=0;all.forEach(s=>{s.ch=null;s.own=false;s.partners=[];if(s.needs){own++;s.own=true;if(own<=C)s.ch='own'}});
+  buckets.forEach(b=>{b.g=b.list.filter(s=>!s.needs).length;b.c=0});
+  for(let j=0;j<k;j++){let best=null,bs=-1;for(const b of buckets){if(b.c>=b.g)continue;const sc=b.c===0?1e9+b.g:b.g/b.c;if(sc>bs){bs=sc;best=b}}if(!best)break;best.c++}
+  const chunks=[];let si=0;
+  buckets.forEach(b=>{if(!b.c)return;const goods=b.list.filter(s=>!s.needs),base=Math.floor(goods.length/b.c),ex=goods.length%b.c;let p=0;
+    for(let c=0;c<b.c;c++){const ch=goods.slice(p,p+base+(c<ex?1:0));p+=ch.length;const id={i:si++};ch.forEach(s=>{s.ch=id;s.partners=ch.filter(o=>o!==s).map(o=>o.name)});chunks.push(ch)}});
+  let num=0;const nmap=new Map();
+  all.forEach(s=>{if(s.ch==null){s.chn=null;s.col=NONE;return}if(s.ch==='own'){s.chn=++num;s.col=OWN;return}if(!nmap.has(s.ch))nmap.set(s.ch,++num);s.chn=nmap.get(s.ch);s.col=PAL[s.ch.i%PAL.length]});
+  const m=maxShare(),min=R+buckets.reduce((a,b)=>a+Math.ceil(b.g/m),0);
+  return{st:all,I,L,chunks,R,G,C,min,used:num,biggest:Math.max(0,...chunks.map(c=>c.length)),unseated:L.seats.length||L.tables.length?rest:[]};
+}
+
+/* ---------- automatic seating ---------- */
+function autoSeat(g){
+  const L=clone(layoutOf(g)),I=info(L),units=[],byTeam=new Map(),all=studs(g);
+  // locked seats keep whoever sits there (or stay empty); nobody else is moved into them
+  const locked=new Set(L.seats.filter(x=>x.lock).map(x=>x.id)),lockedNames=new Set(L.seats.filter(x=>x.lock&&x.who).map(x=>x.who));
+  const runOf=new Map(),islOf=new Map();L.seats.forEach(x=>{if(x.who&&!runOf.has(x.who)){runOf.set(x.who,I.pos.get(x.id).run);islOf.set(x.who,I.pos.get(x.id).isl)}});
+  const st=all.filter(s=>!lockedNames.has(s.name)),keep=!!g.keepTables;
+  // with a charger for every PC nobody needs to share, so seats only follow groups and balance
+  const spare=(Number(cfg.chargers)||0)>=all.length,m=maxShare();
+  st.forEach(s=>{if(s.team){let u=byTeam.get(s.team);if(!u){u={members:[],team:s.team};byTeam.set(s.team,u);units.push(u)}u.members.push(s)}else units.push({members:[s]})});
+  units.forEach(u=>{u.members.sort((a,b)=>(a.needs-b.needs)||((a.pc??9999)-(b.pc??9999)));u.size=u.members.length;u.g=u.members.filter(s=>!s.needs).length;
+    const mate=u.team&&all.find(s=>s.team===u.team&&lockedNames.has(s.name));u.pref=mate?runOf.get(mate.name):null;
+    const isls=new Set(u.members.map(s=>islOf.get(s.name)));u.isl=keep&&isls.size===1&&!isls.has(undefined)?[...isls][0]:null});
+  units.sort((a,b)=>(b.size-a.size)||((b.g>0)-(a.g>0))||((a.members[0].pc??9999)-(b.members[0].pc??9999)));
+  const T=I.runs.map(run=>({run,free:run.seats.filter(x=>!locked.has(x.id)).length,goods:run.seats.filter(x=>locked.has(x.id)&&x.who&&all.some(s=>s.name===x.who&&!s.needs)).length,units:[]}));
+  const put=(u,x)=>{x.units.push(u);x.free-=u.size;x.goods+=u.g};
+  for(const u of units){
+    let best=null,bk=null;
+    for(const pass of u.isl!=null?[true,false]:[false]){
+      for(const x of T){if(x.free<u.size||(pass&&x.run.isl!==u.isl))continue;const k=[u.pref!=null&&x.run.id!==u.pref?1:0,u.g&&!spare?Math.ceil((x.goods+u.g)/m)-Math.ceil(x.goods/m):0,-(x.free-u.size)];if(!best||k[0]<bk[0]||(k[0]===bk[0]&&(k[1]<bk[1]||(k[1]===bk[1]&&k[2]<bk[2])))){best=x;bk=k}}
+      if(best)break}
+    if(best){put(u,best);continue}
+    const ms=[...u.members];
+    while(ms.length){const x=T.filter(y=>y.free>0&&(u.isl==null||y.run.isl===u.isl)).sort((a,b)=>b.free-a.free)[0]||T.filter(y=>y.free>0).sort((a,b)=>b.free-a.free)[0];if(!x)break;const part=ms.splice(0,x.free);put({members:part,size:part.length,g:part.filter(s=>!s.needs).length},x)}
+  }
+  // around each island good-battery PCs sit side by side, so the ones sharing a charger are neighbours;
+  // a group's own order may flip so its good-battery members touch the others
+  const names=(u,goodsLast)=>{const gd=u.members.filter(s=>!s.needs),nd=u.members.filter(s=>s.needs);return(goodsLast?[...nd,...gd]:[...gd,...nd]).map(s=>s.name)};
+  L.seats.forEach(s=>{if(!s.lock)s.who=null});
+  T.forEach(x=>{const mixed=x.units.filter(u=>u.g>0&&u.g<u.size),good=x.units.filter(u=>u.g===u.size),need=x.units.filter(u=>u.g===0);
+    const who=[...(mixed[0]?names(mixed[0],true):[]),...good.flatMap(u=>names(u)),...(mixed[1]?names(mixed[1]):[]),...need.flatMap(u=>names(u)),...mixed.slice(2).flatMap(u=>names(u))];
+    x.run.seats.filter(s=>!locked.has(s.id)).forEach((s,i)=>{L.seats.find(y=>y.id===s.id).who=who[i]||null})});
+  return L;
+}
+
+/* ---------- render ---------- */
+function render(){
+  if(!cfg)return;
+  if(drag)return;
+  const h=location.hash.slice(1);
+  view=h==='editar'||grp(h)?h:defView();
+  const pb=$('.planbox'),keep=view===lastView&&pb?[pb.scrollLeft,pb.scrollTop]:null;
+  if(view!==lastView){editPlan=false;selT=selS=selTray=null;zoom=1;undo=null}
+  lastView=view;
+  $('#tabs').innerHTML=cfg.groups.map(g=>`<a class="tab" href="#${esc(g.id)}"${g.id===view?' aria-current="page"':''}>${label(g)}</a>`).join('')+`<a class="tab" href="#editar"${view==='editar'?' aria-current="page"':''}>Editar<small>clases, alumnos, PCs</small></a>`;
+  if(view==='editar')renderEdit();else if(view==='inicio')renderWelcome();else renderClass(grp(view));
+  const nb=$('.planbox');if(nb){sizePlan();if(keep){nb.scrollLeft=keep[0];nb.scrollTop=keep[1]}}
+  setSv(svState);
+}
+
+function renderClass(g){
+  const gi=cfg.groups.indexOf(g),P=plan(g),pr=progOf(g.id),on=new Set(pr.placed),n=P.st.length,done=P.st.filter(s=>on.has(s.name)).length;
+  const L=P.L,has=L.tables.length||L.seats.length,short=P.C<P.min;
+  $('#stat').innerHTML=`<div class="big">${done} de ${n} <span>colocados hoy</span></div><div class="bar"><i style="width:${n?Math.round(done*100/n):0}%"></i></div>
+    <div class="chg"><span>Cargadores hoy</span><button class="sb" data-act="chg-" aria-label="Un cargador menos">−</button><b>${P.C}</b><button class="sb" data-act="chg+" aria-label="Un cargador más">+</button></div>`+
+    (short?`<span class="pill bad">Faltan ${P.min-P.C} cargadores</span>`:`<span class="pill">Usa ${P.used} de ${P.C}</span>`);
+  if(!n&&!editPlan){$('#main').innerHTML=`<div class="empty"><h2>${esc(g.name)} aún no tiene alumnos</h2><p>Añádelos en Editar. Puedes pegar la lista entera de una vez.</p><a class="btn pri" href="#editar" data-goto="${esc(g.id)}">Añadir alumnos</a></div>`;return}
+  const mode=editPlan?'plano':(getMode(g.id)||(has?'plano':'lista'));
+  let out='';
+  if(!editPlan)out+=`<div class="row" style="margin-top:0"><div class="seg" role="group" aria-label="Vista"><button class="btn" data-mode="plano" aria-pressed="${mode==='plano'}">Plano del aula</button><button class="btn" data-mode="lista" aria-pressed="${mode==='lista'}">Lista</button></div>`+
+    (mode==='plano'&&has?`<button class="btn" data-act="editplan">Editar plano</button><button class="btn" data-act="auto">Reorganizar</button>${keepSeg(g)}`:'')+(undo&&undo.gid===g.id?`<button class="btn" data-act="undo">Deshacer</button>`:'')+`<span class="sv"></span></div>`;
+  if(mode==='lista'){
+    out+=(has?'':`<p class="note">Los puestos van en orden de cargador. Dibuja el aula en "Plano del aula" para verlos como están sentados.</p>`)+listView(P,on);
+  }else if(editPlan){
+    out+=editView(g,gi,P);
+  }else if(!has){
+    out+=`<div class="empty"><h2>Aún no has dibujado esta aula</h2><p>Pon las mesas como están en la clase. Luego los alumnos se reparten solos según sus grupos y los cargadores.</p><button class="btn pri" data-act="editplan">Dibujar el aula</button></div>`;
+  }else{
+    out+=planBox(g,P,on,false)+legend()+warns(g,P)+
+      `<div class="row"><button class="btn${armReset?' warn':''}" data-act="reset">${armReset?'Toca otra vez para desmarcar todo':'Desmarcar todo'}</button><span class="note">Toca un sitio cuando su PC esté colocado. Se reinicia solo cada día.</span></div>`;
+  }
+  if(!editPlan)out+=panel(g,P);
+  $('#main').innerHTML=out;
+}
+
+function chipText(s){return s.chn==null?'Sin cargador':s.own?`Cargador ${s.chn} · propio`:`Cargador ${s.chn}`+(s.partners.length?' · con '+s.partners.map(esc).join(' y '):' · para él solo')}
+function listView(P,on){
+  const cards=P.st.map((s,i)=>`<button class="seat${on.has(s.name)?' on':''}" data-seat="${esc(s.name)}" style="--c:${s.col}" aria-pressed="${on.has(s.name)}"><span class="num">${s.sid?esc(mesaTxt(s.mesa)):P.unseated.includes(s)?'Sin sitio':'Puesto '+(i+1)}</span><span class="pc">${s.pc==null?'Sin PC':'PC '+esc(s.pc)}</span><span class="nm">${esc(s.name)}</span><span class="chip">${chipText(s)}</span><span class="ok">✓ Colocado</span></button>`).join('');
+  return`<div class="grid" style="margin-top:14px">${cards}</div><div class="row"><button class="btn${armReset?' warn':''}" data-act="reset">${armReset?'Toca otra vez para desmarcar todo':'Desmarcar todo'}</button><span class="note">Toca un puesto cuando su PC esté colocado. Se reinicia solo cada día.</span></div>`;
+}
+const legend=()=>`<div class="legend"><span><i style="--c:${OWN}"></i>Cargador propio</span><span><i class="l" style="--c:${PAL[1]}"></i>Unidos por una franja: comparten cargador (solo si no hay para todos)</span><span><i style="--c:${NONE}"></i>Sin cargador</span><span>El número pequeño es el nº de cargador</span></div>`;
+
+function warns(g,P,edit){
+  const L=P.L,out=[],seats=L.seats.length;
+  if((L.tables.length||seats)&&seats<P.st.length)out.push(`Faltan ${P.st.length-seats} sitios: añade sitios o mesas.`);
+  if(P.unseated.length)out.push(`Sin sitio: ${P.unseated.map(s=>esc(s.name)).join(', ')}. ${edit?'Toca un nombre de "Sin sitio" y luego un sitio.':'Pulsa Reorganizar o ponlos en Editar plano.'}`);
+  brokenTeams(g,L).forEach(k=>{const ms=(teamsOf(g).find(t=>t[0]===k)||[,[]])[1];out.push(`El grupo ${esc(k)} (${ms.map(esc).join(', ')}) no está junto. Pulsa ${edit?'"Reorganizar alumnos"':'Reorganizar'}.`)});
+  if(P.biggest>maxShare())out.push(`Con ${P.C} cargadores, algunos comparten entre ${P.biggest}.`);
+  let tip='';
+  if(seats&&P.C<P.min){const A=plan(g,autoSeat(g));if(A.min<P.min)tip=`Si pulsas Reorganizar, bastarían ${A.min} cargadores (ahora hacen falta ${P.min}).`}
+  if(!out.length&&!tip)return'';
+  return`<ul class="warns">${out.map(t=>`<li>${t}</li>`).join('')}${tip?`<li class="tip">${tip}</li>`:''}</ul>`;
+}
+
+function rotHandle(t){const y=-(t.h/2+OFF+R2+34);return`<line class="rstem" x1="0" y1="${-t.h/2}" x2="0" y2="${y+20}"/><g class="rh" data-rot="${t.id}" transform="translate(0 ${y}) rotate(${-(t.rot||0)})"><circle r="22"/><text>↻</text></g>`}
+function planInner(g,P,on,edit){
+  const L=P.L,I=P.I,bySeat=new Map();P.st.forEach(s=>{if(s.sid)bySeat.set(s.sid,s)});
+  const short=v=>v.length>10?v.slice(0,9)+'…':v;
+  let out='';
+  L.tables.forEach(t=>{const v=verts(t);
+    const body=t.shape==='circle'?`<ellipse class="tbody" rx="${t.w/2}" ry="${t.h/2}"/>`:`<polygon class="tbody" points="${v.map(p=>p.map(n=>n.toFixed(1)).join(',')).join(' ')}"/>`;
+    const sel=edit&&selT===t.id;
+    out+=`<g class="tb${sel?' sel':''}"${t.color?` style="--tc:${t.color}"`:''} data-t="${t.id}" transform="translate(${t.x} ${t.y}) rotate(${t.rot||0})">${body}${sel?`<circle class="hdl" data-h="${t.id}" cx="${t.w/2}" cy="${t.h/2}" r="16"/>${rotHandle(t)}`:''}</g>`});
+  // a separator line where two tables touch but count as different tables
+  (L.splits||[]).forEach(k=>{const[a,b]=k.split('|').map(id=>tOf(L,id));if(!a||!b)return;const A=verts(a).map(q=>toAbs(a,q)),B=verts(b).map(q=>toAbs(b,q));if(!joined(A,B))return;
+    const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d,ext=P=>Math.max(...P.map(([x,y])=>(x-a.x)*ux+(y-a.y)*uy));
+    const along=Math.min(...[A,B].map(P=>{const v=P.map(([x,y])=>-(x-a.x)*uy+(y-a.y)*ux);return Math.max(...v)-Math.min(...v)}))*0.42,mx=a.x+ux*ext(A),my=a.y+uy*ext(A);
+    out+=`<line class="sep" x1="${(mx-uy*along).toFixed(1)}" y1="${(my+ux*along).toFixed(1)}" x2="${(mx+uy*along).toFixed(1)}" y2="${(my-ux*along).toFixed(1)}"/>`});
+  I.islands.forEach(isl=>{if(isl.tables.length)out+=`<text class="ilab${isl.tables.some(t=>t.color)?' dk':''}" x="${isl.cx.toFixed(0)}" y="${isl.cy.toFixed(0)}">${esc(isl.label.length>12?isl.label.slice(0,11)+'…':isl.label)}</text>`});
+  out+=P.chunks.filter(c=>c.length>1&&c[0].sid).map(c=>`<polyline class="link" points="${c.map(s=>s.xy.map(v=>v.toFixed(1)).join(',')).join(' ')}" style="stroke:${c[0].col}"/>`).join('');
+  L.seats.forEach(seat=>{const p=I.pos.get(seat.id),s=bySeat.get(seat.id),pick=edit&&selS===seat.id,tr=`transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})"`,mesa=mesaTxt(I.islands[p.isl].label),lk=seat.lock?`<text class="lk" x="25" y="25">🔒</text>`:'';
+    if(!s){out+=`<g class="st free" data-sk="${seat.id}" ${tr} role="button" tabindex="0" aria-label="${esc(mesa)}, sitio libre${seat.lock?', bloqueado':''}"><circle class="sc" r="${R2}"/><text class="sn">${seat.lock?'no usar':'libre'}</text>${lk}${pick?`<circle class="ring" r="${R2+8}"/>`:''}</g>`;return}
+    const isOn=!edit&&on.has(s.name),al=`${mesa}, ${s.pc==null?'sin PC':'PC '+s.pc}, ${s.name}, ${chipText(s)}${isOn?', colocado':''}${seat.lock?', sitio bloqueado':''}`;
+    out+=`<g class="st${isOn?' on':''}" ${edit?`data-sk="${seat.id}"`:`data-nm="${esc(s.name)}" aria-pressed="${isOn}"`} ${tr} style="--c:${s.col}" role="button" tabindex="0" aria-label="${esc(al)}">
+      <circle class="sc" r="${R2}"/><text class="sp" y="-7">${s.pc==null?'—':esc(s.pc)}</text><text class="sn" y="14">${esc(short(s.name))}</text>
+      <circle class="bdg" cx="25" cy="-25" r="12"/><text class="bdt" x="25" y="-25">${s.chn==null?'–':s.chn}</text>
+      ${s.team?`<circle class="tm" cx="-25" cy="-25" r="11"/><text class="tmt" x="-25" y="-25">${esc(s.team)}</text>`:''}
+      ${lk}${isOn?`<text class="ck" y="${R2-9}">✓</text>`:''}${pick?`<circle class="ring" r="${R2+8}"/>`:''}</g>`});
+  return out;
+}
+function bounds(P){let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;const add=(x,y,r)=>{x0=Math.min(x0,x-r);y0=Math.min(y0,y-r);x1=Math.max(x1,x+r);y1=Math.max(y1,y+r)};
+  P.I.poly.forEach(ps=>ps.forEach(([x,y])=>add(x,y,0)));P.I.pos.forEach(p=>add(p.x,p.y,R2+2));return x0===Infinity?null:[x0,y0,x1,y1]}
+function planBox(g,P,on,edit){
+  const b=bounds(P);let vb;
+  if(!b)vb=[0,0,1000,620];
+  else if(edit){const pad=200;vb=[b[0]-pad,b[1]-pad,Math.max(1000,b[2]-b[0]+2*pad),Math.max(620,b[3]-b[1]+2*pad)]}
+  else{const pad=24;vb=[b[0]-pad,b[1]-pad,b[2]-b[0]+2*pad,b[3]-b[1]+2*pad]}
+  vb=vb.map(v=>Math.round(v));
+  const hint=!b?`<text x="500" y="310" style="font-size:22px;fill:var(--mute)">Añade mesas con los botones de arriba</text>`:'';
+  return`<div class="planwrap"><div class="zoom"><button data-act="zout" aria-label="Alejar">−</button><button data-act="zin" aria-label="Acercar">+</button><button class="t" data-act="zfit">Ajustar</button></div>
+    <div class="planbox${edit?' edit':''}"><svg id="plan" viewBox="${vb.join(' ')}" xmlns="http://www.w3.org/2000/svg" aria-label="Plano del aula">${hint}${planInner(g,P,on,edit)}</svg></div></div>`;
+}
+function scales(){const box=$('.planbox'),svg=$('#plan');if(!box||!svg)return null;const vb=svg.getAttribute('viewBox').split(' ').map(Number),fit=(box.clientWidth-2)/vb[2],base=Math.min(1.1,Math.max(fit,.6));return{box,svg,vb,fit,base}}
+function sizePlan(){const s=scales();if(!s)return;const k=s.base*zoom;s.svg.setAttribute('width',Math.round(s.vb[2]*k));s.svg.setAttribute('height',Math.round(s.vb[3]*k))}
+
+const TCOL=['','#cfe3f5','#d9ecc9','#f6d6d6','#e6dcf5','#f7e7b4','#b9d8d2','#d8d8d8'];
+const keepSeg=g=>`<div class="seg" role="group" aria-label="Al reorganizar"><button class="btn" data-keep="0" aria-pressed="${!g.keepTables}">Pueden cambiar de mesa</button><button class="btn" data-keep="1" aria-pressed="${!!g.keepTables}">Cada uno en su mesa</button></div>`;
+function editView(g,gi,P){
+  const L=P.L,t=L.tables.find(x=>x.id===selT),others=cfg.groups.filter(o=>o!==g&&o.layout&&((o.layout.tables||[]).length)).slice(0,4);
+  let ctx;
+  if(t){const isl=P.I.islands.find(I=>I.tables.includes(t)),n=L.seats.filter(s=>s.t===t.id).length,joined=isl?isl.tables.length-1:0,sp=new Set(L.splits||[]);
+    const dir=o=>{const dx=o.x-t.x,dy=o.y-t.y;return Math.abs(dx)>=Math.abs(dy)?(dx>0?'la de la derecha':'la de la izquierda'):(dy>0?'la de abajo':'la de arriba')};
+    const seps=touching(L,t).map(o=>sp.has(pairKey(t.id,o.id))?`<button class="btn" data-join="${o.id}">Unir con ${dir(o)}</button>`:`<button class="btn" data-split="${o.id}">✂ Separar de ${dir(o)}</button>`).join('');
+    const nb=touching(L,t),allSplit=nb.length&&nb.every(o=>sp.has(pairKey(t.id,o.id)));
+    const seps2=nb.length>1?(allSplit?`<button class="btn" data-joinall="1">Unir con todas</button>`:`<button class="btn pri" data-splitall="1">✂ Separar de todas</button>`):'';
+    const auto=isl?String(isl.n+1):'';
+    ctx=`<div class="ctx"><div class="row"><b>${esc(mesaTxt(isl?isl.label:''))}${joined?` · unida a ${joined} mesa${joined>1?'s':''} más`:''}</b><div class="seg">${Object.keys(SHAPES).map(s=>`<button class="btn" data-shape="${s}" aria-pressed="${t.shape===s}" aria-label="${SHAPES[s]}" title="${SHAPES[s]}">${icon(s)}</button>`).join('')}</div>
+      <div class="chg"><span>Sitios</span><button class="sb" data-act="n-" aria-label="Un sitio menos">−</button><b>${n}</b><button class="sb" data-act="n+" aria-label="Un sitio más">+</button></div></div>
+      ${t.shape==='rect'?`<div class="row"><span class="lbl">Sitios en</span><div class="seg">${[[1,'Un lado'],[2,'Dos lados'],[4,'Alrededor']].map(([v,l])=>`<button class="btn" data-sides="${v}" aria-pressed="${(t.sides||1)===v}">${l}</button>`).join('')}</div></div>`:''}
+      <div class="row"><label class="nmf">Nombre o número <input id="tname" type="text" maxlength="20" value="${esc(isl&&isl.tables.find(x=>String(x.name||'').trim())?isl.label:'')}" placeholder="${esc(auto)}"></label><span class="lbl">Color</span><div class="sw">${TCOL.map(c=>`<button class="swb" data-color="${c}" style="--sw:${c||'var(--wood)'}" aria-pressed="${(t.color||'')===c}" aria-label="${c?'Color '+c:'Madera'}"></button>`).join('')}</div></div>
+      ${seps?`<div class="row">${seps2}${seps}</div>`:''}
+      <div class="row"><button class="btn" data-act="rotl" aria-label="Girar a la izquierda">↺</button><button class="btn" data-act="rotr" aria-label="Girar a la derecha">↻</button><button class="btn" data-act="rot90">Girar 90°</button><span class="note">${t.rot||0}°</span><button class="btn" data-act="dup">Duplicar</button><button class="btn warn" data-act="deltable">Quitar mesa</button><button class="btn" data-act="unsel">Cerrar</button></div>
+      <p class="note" style="margin:6px 0 0">Gira la mesa arrastrando el círculo ↻ de arriba. Estira desde el punto naranja para cambiar el tamaño. Las mesas pegadas cuentan como una; usa Separar para que cuenten como distintas.</p></div>`}
+  else if(selS){const seat=L.seats.find(s=>s.id===selS),nm=seat&&seat.who,s=nm&&studs(g).find(x=>x.name===nm),team=s&&s.team&&teamsOf(g).find(x=>x[0]===s.team);
+    ctx=`<div class="ctx"><div class="row"><b>${s?esc(s.name)+(team?' · grupo '+esc(s.team):''):'Sitio libre'}</b>${team?`<button class="btn pri" data-act="rotteam">Cambiar orden del grupo ${esc(s.team)}</button>`:''}${s&&!team?`<button class="btn" data-act="vacate">Dejar sin sitio</button>`:''}<button class="btn" data-act="lock" aria-pressed="${!!(seat&&seat.lock)}">${seat&&seat.lock?'🔒 Bloqueado':'🔓 Bloquear sitio'}</button><button class="btn warn" data-act="delseat">Quitar sitio</button><button class="btn" data-act="unsel">Cancelar</button></div>
+      <p class="note" style="margin:6px 0 0">${s?`Toca otro sitio para cambiarlo${team?'. En otra mesa se mueve todo el grupo':''}. `:'Toca un nombre de "Sin sitio" para sentarlo aquí. '}Arrastra el sitio para moverlo. Un sitio bloqueado no cambia al reorganizar${s?'':' y queda sin usar'}.</p></div>`}
+  else if(selTray)ctx=`<div class="ctx"><div class="row"><b>${esc(selTray)}</b><span class="note">Toca un sitio para sentarlo.</span><button class="btn" data-act="unsel">Cancelar</button></div></div>`;
+  else ctx=`<div class="ctx idle"><span class="note">Arrastra mesas y sitios. Toca una mesa para cambiar forma, sitios, girarla o quitarla. Las mesas pegadas cuentan como una.</span></div>`;
+  let out=`<div class="ebar"><div class="row"><span class="lbl">Añadir</span>${Object.keys(SHAPES).map(s=>`<button class="btn" data-add="${s}" title="Mesa ${SHAPES[s].toLowerCase()}">${icon(s)}<span class="tx">${SHAPES[s]}</span></button>`).join('')}<button class="btn" data-act="addseat">${icon('seat')}Sitio</button><span class="sv"></span><button class="btn pri done" data-act="done" style="margin-left:auto">Listo</button></div>
+    <div class="row">${ctx}</div></div>`;
+  out+=planBox(g,P,new Set(),true);
+  out+=`<div class="row"><button class="btn pri" data-act="auto">Reorganizar alumnos</button>${keepSeg(g)}${!L.tables.length?others.map(o=>`<button class="btn" data-copy="${esc(o.id)}">Copiar mesas de ${esc(o.name)} (${esc(daysTxt(o))})</button>`).join(''):''}${undo&&undo.gid===g.id?`<button class="btn" data-act="undo">Deshacer</button>`:''}</div>`;
+  const un=P.unseated;
+  out+=`<div class="tray"><span class="lbl">Sin sitio</span>${un.length?un.map(s=>`<button class="btn" data-tray="${esc(s.name)}" aria-pressed="${selTray===s.name}">${esc(s.name)}${s.pc!=null?' · PC '+esc(s.pc):''}</button>`).join(''):'<span class="note">Todos tienen sitio.</span>'}</div>`;
+  out+=warns(g,P,true)+teamEditor(g,gi);
+  return out;
+}
+
+function teamEditor(g,gi){
+  const ts=teamsOf(g);
+  return`<h2 class="sec">Grupos inseparables</h2><p class="note">Pon la misma letra a los alumnos que quieren ir juntos. Siempre se sientan seguidos en la misma mesa; solo puede cambiar el orden entre ellos.</p>
+  ${ts.length?`<div class="teams">${ts.map(([k,ms])=>`<span class="team"><b>${esc(k)}</b>${ms.map(esc).join(', ')}</span>`).join('')}</div>`:''}
+  <div class="teamgrid">${(g.students||[]).map((s,i)=>s.name?`<label>${esc(s.name)}<select class="tsel" data-g="${gi}" data-i="${i}" data-f="team" aria-label="Grupo de ${esc(s.name)}"><option value="">Solo</option>${TEAMS.map(L=>`<option${s.team===L?' selected':''}>${L}</option>`).join('')}</select></label>`:'').join('')}</div>`;
+}
+
+function panel(g,P){
+  const pcsOf=Q=>new Set(Q.st.map(s=>s.pc).filter(x=>x!=null));
+  const g2=nextOf(g),g1=prevOf(g),d=dayOf(g),when=d==null?'':d===new Date().getDay()?'hoy':'los '+dayName(d).replace(/s?$/,'s');
+  const swap=(a,b,first)=>`<button class="btn" data-swap="${esc(a.id)}|${esc(b.id)}">Cambiar orden: ${esc(when)} va primero ${esc(first.name)}</button>`;
+  if(!g2){
+    if(!g1)return`<section class="panel"><h2>Al terminar: guardar</h2><p>Recoge los ${pcsOf(P).size} PCs y ${P.used} cargadores de esta clase.</p>${d==null?'<p>Marca en Editar qué días das esta clase: si otra clase va después el mismo día, aquí verás qué PCs llevarle.</p>':''}</section>`;
+    const s1=pcsOf(plan(g1)),came=P.st.filter(s=>s1.has(s.pc)).length;
+    return`<section class="panel"><h2>Al terminar: guardar</h2><p>Esta clase va después de ${esc(g1.name)} (${came} PCs vienen de allí). Al acabar, recoge los ${pcsOf(P).size} PCs y ${P.used} cargadores.</p><div class="row">${swap(g,g1,g)}</div></section>`}
+  const P2=plan(g2),s1=pcsOf(P),s2=pcsOf(P2),col=new Set(progOf(g.id).collected.map(Number));
+  const carry=P2.st.filter(s=>s.pc!=null&&s1.has(s.pc)),extra=P2.st.filter(s=>s.pc!=null&&!s1.has(s.pc)),keep=[...s1].filter(x=>!s2.has(x)).sort((a,b)=>a-b);
+  const got=carry.filter(s=>col.has(s.pc)).length;
+  return`<section class="panel"><h2>Al terminar: llevar a ${esc(g2.name)}</h2><p>Recoge estos ${carry.length} PCs (${got} recogidos) y ${P2.used} cargadores. Al lado de cada PC, quién lo usa allí.</p>
+  <div class="carry">${carry.map(s=>`<button class="ci${col.has(s.pc)?' on':''}" data-pc="${esc(s.pc)}" aria-pressed="${col.has(s.pc)}"><span class="box">${col.has(s.pc)?'✓':''}</span><b>PC ${esc(s.pc)}</b><span>${esc(s.name)}${s.needs?' · necesita cargador':''}</span></button>`).join('')}</div>
+  ${extra.length?`<p>${esc(g2.name)} también usa ${extra.map(s=>'PC '+esc(s.pc)+' ('+esc(s.name)+')').join(', ')}, que no se usa en esta clase.</p>`:''}
+  ${keep.length?`<p>Se quedan guardados: ${keep.map(x=>'PC '+esc(x)).join(', ')}.</p>`:''}<div class="row">${swap(g,g2,g2)}</div></section>`;
+}
+
+function renderEdit(){
+  setTimeout(()=>{const r=$('#rs');if(r&&keepRs)r.value=keepRs},0);
+  $('#stat').innerHTML=`<span class="pill">Los cambios se guardan solos en este dispositivo</span><span class="pill sv"></span>`;
+  const used=n=>cfg.groups.map(g=>(g.students||[]).filter(s=>Number(s.pc)===n&&s.name).map(s=>s.name+' ('+g.name+')')).flat();
+  const pcs=[...cfg.pcs].sort((a,b)=>a.n-b.n);
+  const opt=(cur)=>{const ns=pcs.map(p=>p.n);let o=`<option value="">Sin PC</option>`+ns.map(n=>`<option value="${n}"${Number(cur)===n?' selected':''}>PC ${n}</option>`).join('');
+    if(cur!==''&&cur!=null&&!ns.includes(Number(cur)))o+=`<option value="${esc(cur)}" selected>PC ${esc(cur)} (no está en la lista)</option>`;return o};
+  const topt=cur=>`<option value="">Sin grupo</option>`+TEAMS.map(L=>`<option value="${L}"${cur===L?' selected':''}>Grupo ${L}</option>`).join('');
+  $('#main').innerHTML=`<div class="ed" id="edit">
+  <section><h2>Clases</h2><p class="note">Marca qué días das cada clase. Ordénalas como las das en el día: al terminar una, la app te dice qué PCs llevar a la siguiente.</p>
+  ${cfg.groups.map((g,gi)=>`<div class="er"><input type="text" data-cls="${gi}" value="${esc(g.name)}" maxlength="40" placeholder="Nombre de la clase" aria-label="Nombre de la clase"><div class="days" role="group" aria-label="Días de ${esc(g.name)}">${DAYS.map(([d,l,nm])=>`<button class="dy" data-day="${gi}-${d}" aria-pressed="${wdOf(g).includes(d)}" aria-label="${nm}" title="${nm}">${l}</button>`).join('')}</div><button class="x" data-up="${gi}" aria-label="Subir ${esc(g.name)}"${gi?'':' disabled'}>↑</button><button class="x" data-down="${gi}" aria-label="Bajar ${esc(g.name)}"${gi<cfg.groups.length-1?'':' disabled'}>↓</button><button class="x${armDel===g.id?' warn':''}" data-delc="${esc(g.id)}" aria-label="Borrar la clase ${esc(g.name)}">${armDel===g.id?'¿Borrar? Toca otra vez':'✕'}</button></div>`).join('')||'<p class="note">Aún no tienes clases.</p>'}
+  <div class="er"><button class="btn pri" data-act="addclass">Añadir clase</button></div></section>
+  <section><h2>Cargadores</h2><div class="er"><label for="chg">Cargadores disponibles</label><input type="number" id="chg" min="0" value="${esc(cfg.chargers)}"><label for="mx">Máximo de PCs por cargador compartido</label><input type="number" id="mx" min="1" value="${esc(cfg.maxShare)}"></div></section>
+  <section><h2>PCs</h2>${pcs.map(p=>{const u=used(p.n);return`<div class="er"><b class="pc" style="font-size:22px;width:80px">PC ${esc(p.n)}</b><label><input type="checkbox" data-need="${p.n}"${p.needs?' checked':''}> Necesita cargador</label><span class="who">${u.length?esc(u.join(', ')):'Sin usar'}</span><button class="x" data-delpc="${p.n}" aria-label="Quitar PC ${esc(p.n)}">✕</button></div>`}).join('')}
+  <div class="er"><input type="number" id="newpc" placeholder="Nº" aria-label="Número del PC nuevo"><button class="btn pri" data-act="addpc">Añadir PC</button></div>
+  <div class="er"><span class="lbl">Varios de golpe:</span><label for="pcfrom">del</label><input type="number" id="pcfrom" min="0" aria-label="Primer PC"><label for="pcto">al</label><input type="number" id="pcto" min="0" aria-label="Último PC"><button class="btn" data-act="addpcs">Añadir</button></div></section>
+  ${cfg.groups.map((g,gi)=>`<section id="sec-${esc(g.id)}"><h2>Alumnos de ${esc(g.name)} · ${esc(daysTxt(g))}</h2><p class="note">Misma letra de grupo = se sientan siempre juntos.</p>${(g.students||[]).map((s,i)=>`<div class="er"><input type="text" id="n-${gi}-${i}" data-g="${gi}" data-i="${i}" data-f="name" value="${esc(s.name)}" placeholder="Nombre" aria-label="Nombre"><select id="p-${gi}-${i}" data-g="${gi}" data-i="${i}" data-f="pc" aria-label="PC">${opt(s.pc)}</select><select data-g="${gi}" data-i="${i}" data-f="team" aria-label="Grupo inseparable">${topt(s.team||'')}</select><button class="x" data-dels="${gi}-${i}" aria-label="Quitar a ${esc(s.name)}">✕</button></div>`).join('')}
+  <div class="er"><button class="btn pri" data-adds="${gi}">Añadir alumno</button></div>
+  <div class="er"><textarea id="bulk-${gi}" class="bk" placeholder="O pega una lista: un alumno por línea. Si pones el nº de PC al final, se le asigna (ej.: Ana López 12)" aria-label="Lista de alumnos de ${esc(g.name)}"></textarea></div>
+  <div class="er"><button class="btn" data-bulk="${gi}">Añadir la lista</button></div></section>`).join('')}
+  <section><h2>Copia de seguridad</h2><p class="note">Todo se guarda solo en este dispositivo: si borras la app o cambias de móvil, se pierde. Guarda una copia de vez en cuando. También sirve para pasar tus clases a otro móvil.</p>
+  <div class="er"><button class="btn pri" data-act="export">Guardar copia en un archivo</button><button class="btn" data-act="backup">Copiar como texto</button><span class="note" id="bkmsg"></span></div>
+  <textarea id="bk" class="bk" readonly hidden aria-label="Copia de seguridad"></textarea>
+  ${restoreBlock()}</section>
+  <p class="about">Puestos y cargadores · versión ${VERSION}. Funciona sin conexión. Tus datos no salen de este dispositivo salvo que tú compartas una copia.</p></div>`;
+}
+const restoreBlock=()=>`<h3>Restaurar una copia</h3>
+  <div class="er"><label class="btn" for="file">Abrir archivo de copia</label><input type="file" id="file" accept=".json,application/json,text/plain" hidden></div>
+  <div class="er"><textarea id="rs" class="bk" placeholder="…o pega aquí el texto de la copia" aria-label="Texto para restaurar"></textarea></div>
+  <div class="er"><button class="btn${armRestore?' warn':''}" data-act="restore">${armRestore?'Toca otra vez: se reemplaza todo':'Restaurar'}</button></div>`;
+function renderWelcome(){
+  $('#stat').innerHTML='';
+  setTimeout(()=>{const r=$('#rs');if(r&&keepRs)r.value=keepRs},0);
+  $('#main').innerHTML=`<div class="welcome"><h2 style="font-size:26px;margin:4px 0 6px">Hola</h2><p>Esta app te dice dónde se sienta cada alumno, qué PC usa y cómo repartir los cargadores que tengas ese día. Al terminar una clase, te dice qué PCs llevar a la siguiente.</p>
+  <ol class="steps"><li>Crea tus clases y marca qué días las das.</li><li>Añade los PCs (y cuáles necesitan cargador siempre) y los alumnos.</li><li>Dibuja el aula con sus mesas: los alumnos se reparten solos según sus grupos y los cargadores.</li></ol>
+  <div class="row"><button class="btn pri" data-act="firstclass">Crear mi primera clase</button></div>
+  <h3>¿Ya tienes una copia de seguridad?</h3><p class="note">De otro móvil, de un compañero o de la versión web.</p>${restoreBlock()}</div>`;
+}
+
+/* ---------- plan editing actions ---------- */
+function snapUndo(g){undo={gid:g.id,layout:clone(layoutOf(g))}}
+function freeSpot(L,t){const r=Math.max(t.w,t.h)/2+OFF+R2;
+  const rs=L.tables.map(o=>({o,r:Math.max(o.w,o.h)/2+OFF+R2}));
+  for(let y=r+40;y<3000;y+=40)for(let x=r+40;x<1400;x+=40)if(rs.every(({o,r:ro})=>Math.hypot(o.x-x,o.y-y)>=r+ro+10)&&L.seats.every(s=>{const p=seatXY(L,s);return Math.hypot(p[0]-x,p[1]-y)>r+R2}))return[x,y];
+  return[r+40,3000];}
+function regen(L,t,n){ // put the table's seats evenly around it, keeping who sits there
+  const mine=L.seats.filter(s=>s.t===t.id),ang=s=>(Math.atan2(s.ly,s.lx)+Math.PI*2.5)%(Math.PI*2);
+  mine.sort((a,b)=>ang(a)-ang(b));const pos=genPos(t,n),names=mine.filter(s=>s.who||s.lock).map(s=>({who:s.who,lock:!!s.lock}));
+  L.seats=L.seats.filter(s=>s.t!==t.id);
+  pos.forEach(([lx,ly],i)=>L.seats.push({id:(mine[i]||{}).id||uid('s'),t:t.id,lx,ly,who:null}));
+  const fresh=L.seats.filter(s=>s.t===t.id);fresh.sort((a,b)=>ang(a)-ang(b)).forEach((s,i)=>{const k=names[i];s.who=k?k.who:null;if(k&&k.lock)s.lock=true});
+  t.auto=true;
+}
+function tryChange(g,mut){ // apply to a copy; refuse if it splits a group that was together
+  const L=layoutOf(g),before=new Set(brokenTeams(g,L)),copy=clone(L);mut(copy);
+  const bad=brokenTeams(g,copy).filter(k=>!before.has(k));
+  if(bad.length){toast(`El grupo ${bad[0]} no se puede separar. Cambia el orden dentro del grupo o quita a alguien del grupo.`);return false}
+  g.layout=copy;saveCfg();return true;
+}
+const seatBy=(L,id)=>L.seats.find(s=>s.id===id);
+function seatTap(g,id){
+  const L=layoutOf(g),seat=seatBy(L,id);if(!seat)return;
+  const valid=new Set(studs(g).map(s=>s.name)),occ=seat.who&&valid.has(seat.who)?seat.who:null;
+  selT=null;
+  const lockMsg='Ese sitio está bloqueado. Desbloquéalo para cambiarlo.';
+  if((selTray||(selS&&selS!==id))&&seat.lock){toast(lockMsg);selS=null;selTray=null;return}
+  if(selTray){const nm=selTray;selTray=null;selS=null;tryChange(g,c=>{c.seats.forEach(s=>{if(s.who===nm)s.who=null});seatBy(c,id).who=nm});return}
+  if(!selS||selS===id){selS=selS===id?null:id;return}
+  const from=seatBy(L,selS),fname=from&&from.who&&valid.has(from.who)?from.who:null;
+  if(!fname){selS=id;return}
+  selS=null;
+  if(from.lock){toast(lockMsg);return}
+  const st=studs(g).find(s=>s.name===fname),team=st&&st.team&&teamsOf(g).find(x=>x[0]===st.team),I=info(L);
+  if(team&&I.pos.get(from.id).run!==I.pos.get(id).run){ // move the whole group to seats in a row from the tapped one
+    const run=I.runs[I.pos.get(id).run],order=run.seats,k=team[1].length;let j=order.findIndex(s=>s.id===id);
+    if(k>order.length){toast('El grupo no cabe en esa fila de sitios.');return}
+    if(!run.ring&&j+k>order.length)j=order.length-k;
+    const where=new Map(L.seats.filter(s=>s.who).map(s=>[s.who,s.id])),src=team[1].map(n=>where.get(n));
+    if(src.some(x=>!x)){toast('Primero junta al grupo con "Reorganizar alumnos".');return}
+    const srcOrd=[...src].sort((a,b)=>I.pos.get(a).ord-I.pos.get(b).ord),tg=Array.from({length:k},(_,q)=>order[(j+q)%order.length].id);
+    if(tg.some(x=>seatBy(L,x).lock)){toast('Hay un sitio bloqueado en esa fila.');return}
+    tryChange(g,c=>{const names=srcOrd.map(x=>seatBy(c,x).who),out=tg.map(x=>seatBy(c,x).who);tg.forEach((x,q)=>seatBy(c,x).who=names[q]);
+      const leftover=out.filter(n=>n&&!names.includes(n));srcOrd.filter(x=>!tg.includes(x)).forEach((x,q)=>seatBy(c,x).who=leftover[q]||null)});
+    return;
+  }
+  tryChange(g,c=>{const a=seatBy(c,from.id),b=seatBy(c,id),tmp=b.who;b.who=a.who;a.who=tmp});
+}
+function rotTeam(g){
+  const L=layoutOf(g),seat=seatBy(L,selS),st=seat&&studs(g).find(s=>s.name===seat.who),team=st&&teamsOf(g).find(x=>x[0]===st.team);if(!team)return;
+  const I=info(L),ids=L.seats.filter(s=>team[1].includes(s.who)).map(s=>s.id);
+  if(ids.length!==team[1].length||new Set(ids.map(x=>I.pos.get(x).run)).size>1){toast('Primero junta al grupo con "Reorganizar alumnos".');return}
+  ids.sort((a,b)=>I.pos.get(a).ord-I.pos.get(b).ord);
+  const names=ids.map(x=>seatBy(L,x).who);ids.forEach((x,j)=>seatBy(L,x).who=names[(j+1)%names.length]);
+  selS=ids[(ids.indexOf(selS)-1+ids.length)%ids.length];saveCfg();
+}
+function snapTable(L,t){ // square tables click edge to edge when they come close
+  if(t.shape!=='rect'||(t.rot||0)%90)return;
+  const hs=o=>(o.rot||0)%180?[o.h/2,o.w/2]:[o.w/2,o.h/2],[hw,hh]=hs(t),S=22;let sx=false,sy=false;
+  for(const o of L.tables){if(o===t||o.shape!=='rect'||(o.rot||0)%90)continue;const[ow,oh]=hs(o);
+    if(!sx&&Math.abs(t.y-o.y)<hh+oh-4)for(const tx of[o.x+ow+hw,o.x-ow-hw])if(Math.abs(t.x-tx)<S){t.x=tx;sx=true;for(const ty of[o.y,o.y-oh+hh,o.y+oh-hh])if(Math.abs(t.y-ty)<S){t.y=ty;sy=true;break}break}
+    if(!sy&&Math.abs(t.x-o.x)<hw+ow-4)for(const ty of[o.y+oh+hh,o.y-oh-hh])if(Math.abs(t.y-ty)<S){t.y=ty;sy=true;if(!sx)for(const tx of[o.x,o.x-ow+hw,o.x+ow-hw])if(Math.abs(t.x-tx)<S){t.x=tx;sx=true;break}break}}
+}
+function blocked(L,t){ // seats of t that end up on top of another table
+  const others=L.tables.filter(o=>o!==t).map(o=>verts(o).map(q=>toAbs(o,q)));
+  return L.seats.filter(s=>s.t===t.id).filter(s=>{const p=toAbs(t,[s.lx,s.ly]);return others.some(P=>ptPolyD(p,P)<R2-6)}).length}
+function unblock(L){ // when tables are pushed together, turn a table round if that puts its seats on the free side
+  for(let pass=0;pass<2;pass++)L.tables.forEach(t=>{const b=blocked(L,t);if(!b)return;const r0=t.rot||0;t.rot=(r0+180)%360;if(blocked(L,t)>=b)t.rot=r0})}
+function delSel(g){const L=layoutOf(g);
+  if(selT){snapUndo(g);if(L.splits)L.splits=L.splits.filter(k=>!k.split('|').includes(selT));L.tables=L.tables.filter(x=>x.id!==selT);L.seats=L.seats.filter(s=>s.t!==selT);selT=null;saveCfg();toast('Mesa quitada. Puedes deshacerlo.');return true}
+  if(selS){snapUndo(g);L.seats=L.seats.filter(s=>s.id!==selS);selS=null;saveCfg();return true}
+  return false}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+  if(!cfg)return;
+  const go=e.target.closest('[data-goto]');if(go){const id=go.dataset.goto;setTimeout(()=>{const s=document.getElementById('sec-'+id);if(s)s.scrollIntoView()},80)}
+  if(editPlan&&e.target.closest('#plan'))return; // taps on the plan are handled on pointerup
+  const t=e.target.closest('button,[data-nm]');if(!t||!t.closest('#main,#stat'))return;
+  const g=grp(view);
+  if(t.dataset.nm!=null||t.dataset.seat!=null){const nm=t.dataset.nm??t.dataset.seat,p=progOf(view),i=p.placed.indexOf(nm);i<0?p.placed.push(nm):p.placed.splice(i,1);armReset=false;setProg(view,p);render();return}
+  if(t.dataset.pc!=null){const p=progOf(view),n=Number(t.dataset.pc),i=p.collected.map(Number).indexOf(n);i<0?p.collected.push(n):p.collected.splice(i,1);setProg(view,p);render();return}
+  if(t.dataset.mode){setMode(g.id,t.dataset.mode);render();return}
+  if(t.dataset.tray){selTray=selTray===t.dataset.tray?null:t.dataset.tray;if(selS&&selTray){const k=selS;selS=null;seatTap(g,k)}render();return}
+  if(t.dataset.add){const L=layoutOf(g),d=DEF[t.dataset.add],nt={id:uid(),shape:t.dataset.add,w:d.w,h:d.h,sides:d.sides||1,rot:0,auto:true};[nt.x,nt.y]=freeSpot(L,nt);L.tables.push(nt);regen(L,nt,d.n);selT=nt.id;selS=null;saveCfg();render();return}
+  if(t.dataset.copy){const o=grp(t.dataset.copy),src=clone(layoutOf(o)),map={};src.tables.forEach(x=>{map[x.id]=uid();x.id=map[x.id]});src.seats.forEach(s=>{s.id=uid('s');s.t=s.t?map[s.t]||null:null;s.who=null});g.layout=src;g.layout=autoSeat(g);undo=null;saveCfg();render();toast('Mesas copiadas y alumnos repartidos.');return}
+  const L=g&&g.layout?layoutOf(g):null,sel=L&&L.tables.find(x=>x.id===selT);
+  if(t.dataset.shape&&sel){const n=L.seats.filter(s=>s.t===sel.id).length;sel.shape=t.dataset.shape;if(sel.shape!=='rect'){const m=Math.max(sel.w,sel.h);sel.w=sel.h=Math.max(m,DEF[sel.shape].w)}else{sel.w=Math.max(sel.w,sel.h);sel.h=DEF.rect.h}regen(L,sel,n);saveCfg();render();return}
+  if(t.dataset.sides&&sel){sel.sides=+t.dataset.sides;regen(L,sel,L.seats.filter(s=>s.t===sel.id).length);saveCfg();render();return}
+  if(t.dataset.keep!=null){g.keepTables=t.dataset.keep==='1';saveCfg();render();return}
+  if(t.dataset.color!=null&&sel){sel.color=t.dataset.color||undefined;if(!sel.color)delete sel.color;saveCfg();render();return}
+  if((t.dataset.splitall||t.dataset.joinall)&&sel){const sp=new Set(L.splits||[]);touching(L,sel).forEach(o=>{const k=pairKey(sel.id,o.id);t.dataset.splitall?sp.add(k):sp.delete(k)});L.splits=[...sp];saveCfg();render();return}
+  if((t.dataset.split||t.dataset.join)&&sel){const k=pairKey(sel.id,t.dataset.split||t.dataset.join),sp=new Set(L.splits||[]);t.dataset.split?sp.add(k):sp.delete(k);L.splits=[...sp];saveCfg();render();return}
+  const a=t.dataset.act;
+  if(a==='lock'&&selS){const st0=seatBy(layoutOf(g),selS);if(st0){st0.lock=!st0.lock;if(!st0.lock)delete st0.lock;saveCfg()}render();return}
+  if(a==='chg+'||a==='chg-'){cfg.chargers=Math.max(0,(Number(cfg.chargers)||0)+(a==='chg+'?1:-1));saveCfg();render();return}
+  if(a==='zin'||a==='zout'){zoom=Math.min(4,Math.max(.3,zoom*(a==='zin'?1.25:.8)));sizePlan();return}
+  if(a==='zfit'){const s=scales();if(s)zoom=s.fit/s.base;sizePlan();return}
+  if(a==='editplan'){editPlan=true;setMode(g.id,'plano');selT=selS=selTray=null;render();return}
+  if(a==='done'){editPlan=false;selT=selS=selTray=null;render();return}
+  if(a==='unsel'){selT=selS=selTray=null;render();return}
+  if(a==='addseat'){const L2=layoutOf(g);let s;
+    if(sel){const mine=L2.seats.filter(x=>x.t===sel.id);let lx=sel.w/2+OFF,ly=0;while(mine.some(m=>Math.hypot(m.lx-lx,m.ly-ly)<SD))ly+=SD+6;s={id:uid('s'),t:sel.id,lx,ly,who:null};sel.auto=false}
+    else{const sv=$('#plan').viewBox.baseVal,box=$('.planbox'),k=sv.width/$('#plan').getBoundingClientRect().width;const x=r5(sv.x+(box.scrollLeft+box.clientWidth/2)*k),y=r5(sv.y+(box.scrollTop+Math.min(box.clientHeight,300)/2)*k);s={id:uid('s'),t:null,lx:x,ly:y,who:null}}
+    L2.seats.push(s);selT=null;selS=s.id;saveCfg();render();return}
+  if(a==='auto'){if(!layoutOf(g).seats.length){toast('Primero añade mesas.');return}snapUndo(g);g.layout=autoSeat(g);selS=selTray=null;saveCfg();render();toast('Alumnos reorganizados según grupos y cargadores.');return}
+  if(a==='undo'&&undo&&undo.gid===g.id){g.layout=undo.layout;undo=null;saveCfg();render();return}
+  if(a==='rotteam'){rotTeam(g);render();return}
+  if(a==='vacate'&&selS){const id=selS;selS=null;tryChange(g,c=>{seatBy(c,id).who=null});render();return}
+  if(a==='delseat'||a==='deltable'){delSel(g);render();return}
+  if(sel&&(a==='n+'||a==='n-')){const n=L.seats.filter(s=>s.t===sel.id).length+(a==='n+'?1:-1);if(n<0||n>24)return;regen(L,sel,n);saveCfg();render();return}
+  if(sel&&a==='rot90'){sel.rot=((sel.rot||0)+90)%360;saveCfg();render();return}
+  if(sel&&(a==='rotl'||a==='rotr')){sel.rot=((sel.rot||0)+(a==='rotr'?15:-15)+360)%360;saveCfg();render();return}
+  if(sel&&a==='dup'){const nt={...clone(sel),id:uid()};[nt.x,nt.y]=freeSpot(L,nt);L.tables.push(nt);L.seats.filter(s=>s.t===sel.id).forEach(s=>L.seats.push({...s,id:uid('s'),t:nt.id,who:null}));selT=nt.id;saveCfg();render();return}
+  if(a==='reset'){if(!armReset){armReset=true;render();setTimeout(()=>{if(armReset){armReset=false;render()}},4000);return}armReset=false;const p=progOf(view);p.placed=[];setProg(view,p);render();return}
+  if(t.dataset.swap){const[x,y]=t.dataset.swap.split('|').map(id=>cfg.groups.findIndex(o=>o.id===id));if(x<0||y<0)return;[cfg.groups[x],cfg.groups[y]]=[cfg.groups[y],cfg.groups[x]];saveCfg();render();return}
+  if(a==='addclass'||a==='firstclass'){const ng={id:uid('c'),name:'Clase '+(cfg.groups.length+1),wd:[],students:[]};cfg.groups.push(ng);saveCfg();
+    if(view!=='editar')location.hash='editar';else render();
+    setTimeout(()=>{const el=$(`[data-cls="${cfg.groups.length-1}"]`);if(el){el.focus();el.select()}},60);return}
+  if(t.dataset.day){const[gi,d]=t.dataset.day.split('-').map(Number),g0=cfg.groups[gi];if(!g0)return;const w=new Set(wdOf(g0));w.has(d)?w.delete(d):w.add(d);g0.wd=[...w];saveCfg();render();return}
+  if(t.dataset.up||t.dataset.down){const i=Number(t.dataset.up??t.dataset.down),j=t.dataset.up!=null?i-1:i+1;if(j<0||j>=cfg.groups.length)return;[cfg.groups[i],cfg.groups[j]]=[cfg.groups[j],cfg.groups[i]];saveCfg();render();return}
+  if(t.dataset.delc){const id=t.dataset.delc;if(armDel!==id){armDel=id;render();setTimeout(()=>{if(armDel===id){armDel=null;render()}},4000);return}
+    armDel=null;const g0=grp(id);cfg.groups=cfg.groups.filter(o=>o.id!==id);delete prog[id];try{localStorage.removeItem(KEY+'progress/'+id)}catch(e){}saveCfg();render();toast(`Clase ${g0?g0.name:''} borrada.`);return}
+  if(a==='addpcs'){const a0=parseInt($('#pcfrom').value,10),b0=parseInt($('#pcto').value,10);if(!(a0>=0)||!(b0>=0)){toast('Escribe el primer y el último número.');return}
+    const lo=Math.min(a0,b0),hi=Math.max(a0,b0);if(hi-lo>300){toast('Como mucho 300 PCs de golpe.');return}let n=0;for(let k=lo;k<=hi;k++)if(!cfg.pcs.some(p=>p.n===k)){cfg.pcs.push({n:k,needs:false});n++}
+    saveCfg();render();toast(n?`${n} PCs añadidos.`:'Esos PCs ya estaban.');return}
+  if(t.dataset.bulk){const gi=Number(t.dataset.bulk),g0=cfg.groups[gi],ta=$('#bulk-'+gi);if(!g0||!ta)return;const have=new Set(g0.students.map(s=>String(s.name||'').trim()));let n=0;
+    ta.value.split(/\r?\n/).forEach(line=>{line=line.replace(/^\s*\d+[.)]\s+/,'').trim();if(!line)return;const m=line.match(/^(.*?)[\s,;:\t-]+(?:PC\s*)?(\d+)$/i),name=(m?m[1]:line).trim(),pc=m?Number(m[2]):'';
+      if(!name||have.has(name))return;have.add(name);g0.students=g0.students.filter(s=>String(s.name||'').trim());g0.students.push({name,pc,team:''});n++;if(pc!==''&&!cfg.pcs.some(p=>p.n===pc))cfg.pcs.push({n:pc,needs:false})});
+    if(!n){toast('No había nombres nuevos en la lista.');return}saveCfg();render();toast(`${n} alumno${n>1?'s':''} añadido${n>1?'s':''} a ${g0.name}.`);return}
+  if(a==='export'){exportFile();return}
+  if(a==='backup'){const txt=JSON.stringify(cfg),ta=$('#bk');ta.hidden=false;ta.value=txt;ta.focus();ta.select();
+    const ok=()=>{$('#bkmsg').textContent='Copiada. Pégala donde quieras guardarla.'},no=()=>{$('#bkmsg').textContent='Selecciona el texto de abajo y cópialo.'};
+    try{navigator.clipboard.writeText(txt).then(ok,()=>{try{document.execCommand('copy')?ok():no()}catch(e){no()}})}catch(e){no()}return}
+  if(a==='restore'){const txt=$('#rs').value.trim();if(!txt){toast('Abre un archivo de copia o pega el texto primero.');return}
+    let d;try{d=JSON.parse(txt)}catch(e){toast('Ese texto no es una copia de seguridad válida.');return}
+    if(!d||!Array.isArray(d.groups)||!Array.isArray(d.pcs)){toast('Ese texto no es una copia de seguridad válida.');return}
+    const empty=!cfg.groups.length&&!cfg.pcs.length;
+    if(!armRestore&&!empty){armRestore=true;keepRs=$('#rs').value;render();setTimeout(()=>{if(armRestore){armRestore=false;render()}},5000);return}
+    armRestore=false;keepRs='';cfg=migrateCfg(d);saveCfg();const nst=cfg.groups.reduce((x,g)=>x+g.students.length,0);
+    location.hash='';render();toast(`Copia restaurada: ${cfg.groups.length} clase${cfg.groups.length===1?'':'s'}, ${nst} alumnos y ${cfg.pcs.length} PCs.`);return}
+  if(a==='addpc'){const n=parseInt($('#newpc').value,10);if(!(n>=0)){toast('Escribe el número del PC.');return}if(cfg.pcs.some(p=>p.n===n)){toast('El PC '+n+' ya está en la lista.');return}cfg.pcs.push({n,needs:false});saveCfg();render();return}
+  if(t.dataset.delpc){const n=Number(t.dataset.delpc);cfg.pcs=cfg.pcs.filter(p=>p.n!==n);saveCfg();render();return}
+  if(t.dataset.adds){const gi=Number(t.dataset.adds);cfg.groups[gi].students.push({name:'',pc:'',team:''});saveCfg();render();const el=$(`#n-${gi}-${cfg.groups[gi].students.length-1}`);el&&el.focus();return}
+  if(t.dataset.dels){const[gi,i]=t.dataset.dels.split('-').map(Number);cfg.groups[gi].students.splice(i,1);saveCfg();render();return}
+});
+document.addEventListener('keydown',e=>{
+  const el=e.target;
+  if(editPlan&&(e.key==='Delete'||e.key==='Backspace')&&!/INPUT|SELECT|TEXTAREA/.test(el.tagName)){if(delSel(grp(view))){e.preventDefault();render()}return}
+  if((e.key==='Enter'||e.key===' ')&&el.matches&&el.matches('#plan [role=button]')){e.preventDefault();
+    if(editPlan&&el.dataset.sk){seatTap(grp(view),el.dataset.sk);render()}else el.dispatchEvent(new MouseEvent('click',{bubbles:true}))}
+});
+$('#main').addEventListener('change',e=>{
+  const t=e.target;if(!cfg)return;
+  if(t.dataset.cls!=null){const g0=cfg.groups[Number(t.dataset.cls)];if(!g0)return;const v=t.value.trim();if(!v){t.value=g0.name;return}g0.name=v;saveCfg();render();return}
+  if(t.id==='file'){const f=t.files&&t.files[0];if(!f)return;
+    if(f.size>5e6){toast('Ese archivo es demasiado grande para ser una copia.');return}
+    const rd=new FileReader();rd.onload=()=>{keepRs=String(rd.result||'');armRestore=false;render();toast('Archivo abierto. Pulsa Restaurar para cargarlo.')};rd.onerror=()=>toast('No se pudo leer el archivo.');rd.readAsText(f);return}
+  if(t.id==='tname'){const g=grp(view),L=layoutOf(g),sel=L.tables.find(x=>x.id===selT);if(!sel)return;const I=info(L),isl=I.islands.find(x=>x.tables.includes(sel));(isl?isl.tables:[sel]).forEach(x=>delete x.name);const v=t.value.trim();if(v)sel.name=v;saveCfg();render();return}
+  if(t.id==='chg'){cfg.chargers=Math.max(0,parseInt(t.value,10)||0);saveCfg();return}
+  if(t.id==='mx'){cfg.maxShare=Math.max(1,parseInt(t.value,10)||1);saveCfg();return}
+  if(t.dataset.need){const p=cfg.pcs.find(p=>p.n===Number(t.dataset.need));if(p){p.needs=t.checked;saveCfg()}return}
+  if(t.dataset.f){const g=cfg.groups[Number(t.dataset.g)],s=g&&g.students[Number(t.dataset.i)];if(!s)return;const f=t.dataset.f;
+    if(f==='name'){const old=s.name,nw=t.value.trim();s.name=nw;if(old&&nw&&old!==nw){if(g.layout)layoutOf(g).seats.forEach(x=>{if(x.who===old)x.who=nw});const p=progOf(g.id);if(p.placed.includes(old)){p.placed=p.placed.map(v=>v===old?nw:v);setProg(g.id,p)}}}
+    else s[f]=f==='pc'?(t.value===''?'':Number(t.value)):t.value;
+    saveCfg();if(f!=='name'||view!=='editar')render()}
+});
+
+// edit mode: drag tables, seats and the size handle; a press without moving is a tap
+const svgPt=(svg,e)=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())};
+function redrawPlan(){const g=grp(view),svg=$('#plan');if(!svg)return;svg.innerHTML=planInner(g,plan(g),new Set(),true)}
+document.addEventListener('pointerdown',e=>{
+  if(!editPlan||e.button>0)return;const svg=e.target.closest('#plan');if(!svg)return;
+  const g=grp(view),L=layoutOf(g),p=svgPt(svg,e),h=e.target.closest('[data-h]'),s=e.target.closest('[data-sk]'),t=e.target.closest('[data-t]');
+  drag={svg,g,L,sx:e.clientX,sy:e.clientY,moved:false};
+  const rh=e.target.closest('[data-rot]');
+  if(rh){const tb=tOf(L,rh.dataset.rot);Object.assign(drag,{kind:'rot',t:tb,r0:tb.rot||0})}
+  else if(h){const tb=tOf(L,h.dataset.h);Object.assign(drag,{kind:'size',t:tb,w0:tb.w,h0:tb.h,seats0:clone(L.seats.filter(x=>x.t===tb.id))})}
+  else if(s){const seat=seatBy(L,s.dataset.sk),xy=seatXY(L,seat);Object.assign(drag,{kind:'seat',seat,dx:xy[0]-p.x,dy:xy[1]-p.y})}
+  else if(t){const tb=tOf(L,t.dataset.t);Object.assign(drag,{kind:'table',t:tb,dx:tb.x-p.x,dy:tb.y-p.y})}
+  else{drag.kind='bg';return}
+  try{svg.setPointerCapture(e.pointerId)}catch(_){}e.preventDefault();
+});
+document.addEventListener('pointermove',e=>{
+  if(!drag||drag.kind==='bg')return;if(!drag.moved&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<6)return;drag.moved=true;
+  const p=svgPt(drag.svg,e),L=drag.L;
+  if(drag.kind==='table'){drag.t.x=r5(p.x+drag.dx);drag.t.y=r5(p.y+drag.dy);snapTable(L,drag.t)}
+  else if(drag.kind==='seat'){const s=drag.seat,xy=[r5(p.x+drag.dx),r5(p.y+drag.dy)],t=s.t&&tOf(L,s.t);if(t){[s.lx,s.ly]=toLoc(t,xy).map(Math.round)}else{[s.lx,s.ly]=xy}}
+  else if(drag.kind==='rot'){const t=drag.t;let a=Math.atan2(p.y-t.y,p.x-t.x)*180/Math.PI+90;a=((Math.round(a/15)*15)%360+360)%360;t.rot=a}
+  else if(drag.kind==='size'){const t=drag.t,[lx,ly]=toLoc(t,[p.x,p.y]);t.w=Math.max(50,r5(2*Math.abs(lx)));t.h=Math.max(40,r5(2*Math.abs(ly)));
+    if(t.auto!==false)regen(L,t,drag.seats0.length);
+    else{const fx=(v,o,n)=>Math.abs(v)>o/2-1?v+Math.sign(v)*(n-o)/2:v*n/o;drag.seats0.forEach(s0=>{const s=seatBy(L,s0.id);if(s){s.lx=Math.round(fx(s0.lx,drag.w0,t.w));s.ly=Math.round(fx(s0.ly,drag.h0,t.h))}})}}
+  redrawPlan();
+});
+function endDrag(){
+  if(!drag)return;const d=drag;drag=null;
+  if(d.kind==='bg'){if(!d.moved){selT=selS=selTray=null;render()}return}
+  if(!d.moved){if(d.kind==='seat')seatTap(d.g,d.seat.id);else if(d.kind==='table'){selT=d.t.id;selS=selTray=null}render();return}
+  if(d.kind==='seat'){const L=d.L,s=d.seat,xy=seatXY(L,s);let best=null,bd=R2+45;L.tables.forEach(t=>{const dd=ptPolyD(xy,verts(t).map(q=>toAbs(t,q)));if(dd<bd){bd=dd;best=t}});
+    if(best){best.auto=false;s.t=best.id;[s.lx,s.ly]=toLoc(best,xy).map(Math.round)}else{const old=s.t&&tOf(L,s.t);if(old)old.auto=false;s.t=null;[s.lx,s.ly]=xy}selS=null}
+  if(d.kind==='table')unblock(d.L);
+  saveCfg();render();
+}
+document.addEventListener('pointerup',endDrag);document.addEventListener('pointercancel',()=>{if(drag&&drag.kind==='bg'){drag=null;return}endDrag()});
+addEventListener('hashchange',()=>{armReset=false;render()});
+addEventListener('resize',()=>sizePlan());
+const editing=()=>{const el=document.activeElement;return!!el&&$('#main').contains(el)&&(el.tagName==='TEXTAREA'||el.tagName==='INPUT'&&/text|number/.test(el.type)||view==='editar'&&el.tagName==='SELECT')};
+
+/* ---------- inside the Android app: native plugins ---------- */
+const NATIVE=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()),plugs={};
+const plug=n=>NATIVE&&Capacitor.registerPlugin?(plugs[n]=plugs[n]||Capacitor.registerPlugin(n)):null;
+
+/* ---------- backup as a file: share sheet in the app, download in a browser ---------- */
+async function exportFile(){
+  const txt=JSON.stringify(cfg,null,1),name='puestos-'+today()+'.json',msg=m=>{const b=$('#bkmsg');if(b)b.textContent=m};
+  const FS=plug('Filesystem'),SH=plug('Share');
+  try{
+    if(FS&&SH){
+      const r=await FS.writeFile({path:name,data:txt,directory:'CACHE',encoding:'utf8'});
+      await SH.share({title:'Copia de seguridad de Puestos y cargadores',files:[r.uri],dialogTitle:'Guardar o enviar la copia'});msg('Copia lista: '+name);return}
+    const file=new File([txt],name,{type:'application/json'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})&&/Android|iPhone|iPad/i.test(navigator.userAgent)){await navigator.share({files:[file],title:'Copia de seguridad'});msg('Copia lista: '+name);return}
+    const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);msg('Descargada como '+name+' (mira en Descargas).');
+  }catch(e){if(e&&(e.name==='AbortError'||/cancel/i.test(String(e.message||e))))return;console.error(e);toast('No se pudo crear el archivo. Usa "Copiar como texto".')}
+}
+
+/* ---------- start: read what is saved on this device ---------- */
+function load(){
+  cfg=migrateCfg(sget('app/config')||{chargers:0,maxShare:3,pcs:[],groups:[]});prog={};
+  try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(KEY+'progress/'))prog[k.slice((KEY+'progress/').length)]=sget(k.slice(KEY.length))}}catch(e){}
+}
+load();render();
+// another tab or window of the app changed the data
+addEventListener('storage',e=>{if(e.key&&e.key.startsWith(KEY)&&!drag&&!editing()){load();render()}});
+// Android back button inside the app: close what is open before leaving
+{const App=plug('App');
+  if(App)App.addListener('backButton',ev=>{
+    if(selT||selS||selTray){selT=selS=selTray=null;render()}
+    else if(editPlan){editPlan=false;render()}
+    else if(ev&&ev.canGoBack)history.back();
+    else App.exitApp()})}
+// installable and offline when opened in a browser
+if('serviceWorker'in navigator&&/^https?:$/.test(location.protocol)&&!NATIVE)
+  addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
+</script>
+</body>
+</html>
