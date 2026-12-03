@@ -133,6 +133,13 @@ svg text{font-family:Inter,system-ui,sans-serif;text-anchor:middle;dominant-base
 .rh text{font-size:26px;font-weight:700;fill:var(--coral)}
 .hdl{fill:var(--coral);stroke:var(--bg);stroke-width:4;cursor:nwse-resize;touch-action:none}
 .hit,.rh .hit{fill:transparent;stroke:none}
+.cut{pointer-events:none}
+.edit .cut{pointer-events:auto;cursor:move}
+.cutl{stroke:var(--coral);stroke-width:6;stroke-dasharray:14 8;stroke-linecap:round;opacity:.75}
+.edit .cutl{opacity:1}
+.cut.sel .cutl{stroke-width:9}
+.cuthit{stroke:transparent;stroke-width:24;stroke-linecap:round}
+.ce{fill:var(--bg);stroke:var(--coral);stroke-width:5;cursor:grab}
 .hdl-g{cursor:nwse-resize}
 /* editing on a phone: the browser must not scroll or select while a finger drags a table */
 .planbox{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -211,13 +218,14 @@ const OWN='#f4a259',NONE='#ff6f59';
 const TEAMS='ABCDEFGHIJ'.split('');
 const SHAPES={rect:'Rectangular',hex:'Hexagonal',oct:'Octogonal',circle:'Redonda'};
 const DEF={rect:{w:150,h:70,n:2,sides:1},hex:{w:150,h:150,n:6},oct:{w:180,h:180,n:8},circle:{w:130,h:130,n:6}};
-const ICON={rect:'<rect x="2" y="7" width="20" height="10" rx="2"/>',hex:'<polygon points="2,12 7,3.5 17,3.5 22,12 17,20.5 7,20.5"/>',oct:'<polygon points="8,2 16,2 22,8 22,16 16,22 8,22 2,16 2,8"/>',circle:'<circle cx="12" cy="12" r="10"/>',seat:'<circle cx="12" cy="12" r="8" stroke-dasharray="4 3"/>'};
+const ICON={rect:'<rect x="2" y="7" width="20" height="10" rx="2"/>',hex:'<polygon points="2,12 7,3.5 17,3.5 22,12 17,20.5 7,20.5"/>',oct:'<polygon points="8,2 16,2 22,8 22,16 16,22 8,22 2,16 2,8"/>',circle:'<circle cx="12" cy="12" r="10"/>',cut:'<line x1="12" y1="2" x2="12" y2="22" stroke-dasharray="4 3"/><path d="M6 8l-4 4 4 4M18 8l4 4-4 4"/>',seat:'<circle cx="12" cy="12" r="8" stroke-dasharray="4 3"/>'};
 const icon=s=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${ICON[s]}</svg>`;
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const uid=p=>(p||'t')+Math.random().toString(36).slice(2,9);
 const clone=o=>JSON.parse(JSON.stringify(o));
 let cfg=null,prog={},view='',armReset=false,armRestore=false,keepRs='',armDel=null;
 let FS=false,VR=0,pinch=null;
+let selC=null;
 let editPlan=false,selT=null,selS=null,selTray=null,zoom=1,drag=null,undo=null,lastView='';
 const modes={};
 const getMode=id=>{try{return modes[id]||localStorage.getItem('modo:'+id)}catch(e){return modes[id]}};
@@ -225,7 +233,7 @@ const setMode=(id,m)=>{modes[id]=m;try{localStorage.setItem('modo:'+id,m)}catch(
 const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',4500)};
 
 /* ---------- saving: everything stays on this device ---------- */
-const KEY='pyc1:',VERSION='1.2';
+const KEY='pyc1:',VERSION='1.3';
 const sget=k=>{try{const v=localStorage.getItem(KEY+k);return v?JSON.parse(v):null}catch(e){return null}};
 let svState='ok';
 const svHTML=()=>svState==='bad'?'⚠ No se ha podido guardar':'✓ Guardado';
@@ -317,15 +325,25 @@ function info(L){
   const T=L.tables,poly=new Map(T.map(t=>[t.id,verts(t).map(p=>toAbs(t,p))])),par=new Map(T.map(t=>[t.id,t.id]));
   const find=x=>{while(par.get(x)!==x)x=par.get(x);return x};
   const splits=new Set(L.splits||[]);
-  for(let i=0;i<T.length;i++)for(let j=i+1;j<T.length;j++)if(!splits.has(pairKey(T[i].id,T[j].id))&&joined(poly.get(T[i].id),poly.get(T[j].id)))par.set(find(T[i].id),find(T[j].id));
+  for(let i=0;i<T.length;i++)for(let j=i+1;j<T.length;j++)if(!T[i].solo&&!T[j].solo&&!splits.has(pairKey(T[i].id,T[j].id))&&joined(poly.get(T[i].id),poly.get(T[j].id)))par.set(find(T[i].id),find(T[j].id));
   const isl=new Map(),get=k=>{if(!isl.has(k))isl.set(k,{key:k,tables:[],seats:[]});return isl.get(k)};
   T.forEach(t=>get(find(t.id)).tables.push(t));
   const pos=new Map();
   L.seats.forEach(s=>{const p=seatXY(L,s);let k=s.t&&tOf(L,s.t)?find(s.t):null;
     if(!k){let best=null,bd=R2+45;T.forEach(t=>{const d=ptPolyD(p,poly.get(t.id));if(d<bd){bd=d;best=t}});k=best?find(best.id):'free:'+s.id}
     get(k).seats.push(s);pos.set(s.id,{x:p[0],y:p[1],k})});
-  const list=[...isl.values()];
-  list.forEach(I=>{const pts=I.tables.length?I.tables.map(t=>[t.x,t.y]):I.seats.map(s=>[pos.get(s.id).x,pos.get(s.id).y]);
+  let list=[...isl.values()];
+  const cuts=(L.cuts||[]).filter(c=>Math.hypot(c.x2-c.x1,c.y2-c.y1)>10);
+  if(cuts.length){const out=[];
+    list.forEach(I=>{const cs=cuts.filter(c=>I.tables.some(t=>cutHits(c,poly.get(t.id))));if(!cs.length){out.push(I);return}
+      const side=([x,y])=>cs.map(c=>((c.x2-c.x1)*(y-c.y1)-(c.y2-c.y1)*(x-c.x1))>0?'1':'0').join(''),parts=new Map();
+      const part=k=>{if(!parts.has(k))parts.set(k,{key:I.key+':'+k,tables:[],seats:[],pts:[],whole:I});return parts.get(k)};
+      I.seats.forEach(st=>{const p=pos.get(st.id);part(side([p.x,p.y])).seats.push(st)});
+      I.tables.forEach(t=>{const P=poly.get(t.id);part(side([t.x,t.y])).tables.push(t);
+        [[t.x,t.y],...P,...P.map((p,i)=>[(p[0]+P[(i+1)%P.length][0])/2,(p[1]+P[(i+1)%P.length][1])/2])].forEach(p=>part(side(p)).pts.push(p))});
+      const withSeats=[...parts.values()].filter(P=>P.seats.length);if(withSeats.length)withSeats.forEach(P=>out.push(P));else out.push(I)});
+    list=out}
+  list.forEach(I=>{const pts=I.pts&&I.pts.length?I.pts:I.tables.length?I.tables.map(t=>[t.x,t.y]):I.seats.map(s=>[pos.get(s.id).x,pos.get(s.id).y]);
     I.cx=pts.reduce((a,p)=>a+p[0],0)/pts.length;I.cy=pts.reduce((a,p)=>a+p[1],0)/pts.length;
     const ang=s=>{const p=pos.get(s.id);return(Math.atan2(p.y-I.cy,p.x-I.cx)+Math.PI*2.5)%(Math.PI*2)};
     I.seats.sort((a,b)=>ang(a)-ang(b));
@@ -336,12 +354,17 @@ function info(L){
       ord.forEach((s,i)=>{cur.push(s);const a=pos.get(s.id),b=ord[i+1]&&pos.get(ord[i+1].id);if(!b||Math.hypot(a.x-b.x,a.y-b.y)>ADJ){I.runs.push({seats:cur,ring:false});cur=[]}})}});
   const byY=[...list].sort((a,b)=>a.cy-b.cy),rows=[];byY.forEach(I=>{const r=rows[rows.length-1];if(r&&I.cy-r[0].cy<160)r.push(I);else rows.push([I])});
   const ordered=rows.flatMap(r=>r.sort((a,b)=>a.cx-b.cx));
-  let rid=0;ordered.forEach((I,i)=>{I.n=i;const named=I.tables.find(t=>String(t.name||'').trim());I.label=named?String(named.name).trim():String(i+1);I.seats.forEach((s,j)=>{const p=pos.get(s.id);p.isl=i;p.ord=j});I.runs.forEach(R=>{R.id=rid++;R.isl=i;R.seats.forEach((s,j)=>{const p=pos.get(s.id);p.run=R.id;p.ri=j})})});
+  const pieces=new Map();ordered.forEach(I=>{if(I.whole){if(!pieces.has(I.whole))pieces.set(I.whole,[]);pieces.get(I.whole).push(I)}});
+  let rid=0;ordered.forEach((I,i)=>{I.n=i;const nm=x=>x.find(t=>String(t.name||'').trim()),named=nm(I.tables)||(I.whole&&nm(I.whole.tables));
+    if(named&&I.whole){const ps=pieces.get(I.whole);I.label=String(named.name).trim()+(ps.length>1?' '+'ABCDEFGH'[ps.indexOf(I)]:'')}else I.label=named?String(named.name).trim():String(i+1);I.seats.forEach((s,j)=>{const p=pos.get(s.id);p.isl=i;p.ord=j});I.runs.forEach(R=>{R.id=rid++;R.isl=i;R.seats.forEach((s,j)=>{const p=pos.get(s.id);p.run=R.id;p.ri=j})})});
 const runs=ordered.flatMap(I=>I.runs);
   return{islands:ordered,runs,pos,poly};
 }
+// does a separator line touch this table outline?
+const segX=(a,b,c,d)=>{const o=(p,q,r)=>Math.sign((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]));return o(a,b,c)!==o(a,b,d)&&o(c,d,a)!==o(c,d,b)};
+function cutHits(c,P){const a=[c.x1,c.y1],b=[c.x2,c.y2];return inPoly(a,P)||inPoly(b,P)||P.some((p,i)=>segX(a,b,p,P[(i+1)%P.length]))||ptPolyD(a,P)<=JOIN||ptPolyD(b,P)<=JOIN||P.some(p=>segD(p,a,b)<=JOIN)}
 const pairKey=(a,b)=>a<b?a+'|'+b:b+'|'+a;
-const mesaTxt=l=>/^\d+$/.test(l)?'Mesa '+l:l;
+const mesaTxt=l=>/^\d+( [A-Z])?$/.test(l)?'Mesa '+l:l;
 const touching=(L,t)=>{const P=verts(t).map(q=>toAbs(t,q));return L.tables.filter(o=>o!==t&&joined(P,verts(o).map(q=>toAbs(o,q))))};
 const near=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)<=ADJ;
 function brokenTeams(g,L){
@@ -414,7 +437,7 @@ function render(){
   const h=location.hash.slice(1);
   view=h==='editar'||grp(h)?h:defView();
   const pb=$('.planbox'),keep=view===lastView&&pb?[pb.scrollLeft,pb.scrollTop]:null;
-  if(view!==lastView){editPlan=false;selT=selS=selTray=null;zoom=1;undo=null;FS=false}
+  if(view!==lastView){editPlan=false;selT=selS=selTray=selC=null;zoom=1;undo=null;FS=false}
   lastView=view;
   $('#tabs').innerHTML=cfg.groups.map(g=>`<a class="tab" href="#${esc(g.id)}"${g.id===view?' aria-current="page"':''}>${label(g)}</a>`).join('')+`<a class="tab" href="#editar"${view==='editar'?' aria-current="page"':''}>Editar<small>clases, alumnos, PCs</small></a>`;
   if(view==='editar')renderEdit();else if(view==='inicio')renderWelcome();else renderClass(grp(view));
@@ -477,11 +500,12 @@ function planInner(g,P,on,edit){
     const sel=edit&&selT===t.id;
     out+=`<g class="tb${sel?' sel':''}"${t.color?` style="--tc:${t.color}"`:''} data-t="${t.id}" transform="translate(${t.x} ${t.y}) rotate(${t.rot||0})">${body}</g>`});
   // a separator line where two tables touch but count as different tables
-  (L.splits||[]).forEach(k=>{const[a,b]=k.split('|').map(id=>tOf(L,id));if(!a||!b)return;const A=verts(a).map(q=>toAbs(a,q)),B=verts(b).map(q=>toAbs(b,q));if(!joined(A,B))return;
+  const sepPairs=new Set(L.splits||[]);L.tables.filter(t=>t.solo).forEach(t=>touching(L,t).forEach(o=>sepPairs.add(pairKey(t.id,o.id))));
+  sepPairs.forEach(k=>{const[a,b]=k.split('|').map(id=>tOf(L,id));if(!a||!b)return;const A=verts(a).map(q=>toAbs(a,q)),B=verts(b).map(q=>toAbs(b,q));if(!joined(A,B))return;
     const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d,ext=P=>Math.max(...P.map(([x,y])=>(x-a.x)*ux+(y-a.y)*uy));
     const along=Math.min(...[A,B].map(P=>{const v=P.map(([x,y])=>-(x-a.x)*uy+(y-a.y)*ux);return Math.max(...v)-Math.min(...v)}))*0.42,mx=a.x+ux*ext(A),my=a.y+uy*ext(A);
     out+=`<line class="sep" x1="${(mx-uy*along).toFixed(1)}" y1="${(my+ux*along).toFixed(1)}" x2="${(mx+uy*along).toFixed(1)}" y2="${(my-ux*along).toFixed(1)}"/>`});
-  I.islands.forEach(isl=>{if(isl.tables.length)out+=`<text class="ilab${isl.tables.some(t=>t.color)?' dk':''}" transform="translate(${isl.cx.toFixed(0)} ${isl.cy.toFixed(0)})${VR?` rotate(${-VR})`:''}">${esc(isl.label.length>12?isl.label.slice(0,11)+'…':isl.label)}</text>`});
+  I.islands.forEach(isl=>{if(isl.tables.length||(isl.pts&&isl.pts.length))out+=`<text class="ilab${isl.tables.some(t=>t.color)?' dk':''}" transform="translate(${isl.cx.toFixed(0)} ${isl.cy.toFixed(0)})${VR?` rotate(${-VR})`:''}">${esc(isl.label.length>12?isl.label.slice(0,11)+'…':isl.label)}</text>`});
   out+=P.chunks.filter(c=>c.length>1&&c[0].sid).map(c=>`<polyline class="link" points="${c.map(s=>s.xy.map(v=>v.toFixed(1)).join(',')).join(' ')}" style="stroke:${c[0].col}"/>`).join('');
   L.seats.forEach(seat=>{const p=I.pos.get(seat.id),s=bySeat.get(seat.id),pick=edit&&selS===seat.id,tr=`transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})${VR?` rotate(${-VR})`:''}"`,mesa=mesaTxt(I.islands[p.isl].label),lk=seat.lock?`<text class="lk" x="25" y="25">🔒</text>`:'';
     if(!s){out+=`<g class="st free" data-sk="${seat.id}" ${tr} role="button" tabindex="0" aria-label="${esc(mesa)}, sitio libre${seat.lock?', bloqueado':''}"><circle class="sc" r="${R2}"/><text class="sn">${seat.lock?'no usar':'libre'}</text>${lk}${pick?`<circle class="ring" r="${R2+8}"/>`:''}</g>`;return}
@@ -491,6 +515,8 @@ function planInner(g,P,on,edit){
       <circle class="bdg" cx="25" cy="-25" r="12"/><text class="bdt" x="25" y="-25">${s.chn==null?'–':s.chn}</text>
       ${s.team?`<circle class="tm" cx="-25" cy="-25" r="11"/><text class="tmt" x="-25" y="-25">${esc(s.team)}</text>`:''}
       ${lk}${isOn?`<text class="ck" y="${R2-9}">✓</text>`:''}${pick?`<circle class="ring" r="${R2+8}"/>`:''}</g>`});
+  (L.cuts||[]).forEach(c=>{const sl=edit&&selC===c.id,ln=`x1="${c.x1}" y1="${c.y1}" x2="${c.x2}" y2="${c.y2}"`;
+    out+=`<g class="cut${sl?' sel':''}"${edit?` data-cut="${c.id}"`:''}><line class="cuthit" ${ln}/><line class="cutl" ${ln}/>${sl?[1,2].map(k=>`<g data-ce="${c.id}:${k}"><circle class="hit" cx="${c['x'+k]}" cy="${c['y'+k]}" r="32"/><circle class="ce" cx="${c['x'+k]}" cy="${c['y'+k]}" r="16"/></g>`).join(''):''}</g>`});
   const ts=edit&&L.tables.find(t=>t.id===selT);
   if(ts)out+=`<g transform="translate(${ts.x} ${ts.y}) rotate(${ts.rot||0})">${rotHandle(ts)}<g class="hdl-g" data-h="${ts.id}"><circle class="hit" cx="${ts.w/2}" cy="${ts.h/2}" r="34"/><circle class="hdl" cx="${ts.w/2}" cy="${ts.h/2}" r="20"/></g></g>`;
   return out;
@@ -537,15 +563,16 @@ function editView(g,gi,P){
       <div class="chg"><span>Sitios</span><button class="sb" data-act="n-" aria-label="Un sitio menos">−</button><b>${n}</b><button class="sb" data-act="n+" aria-label="Un sitio más">+</button></div></div>
       ${t.shape==='rect'?`<div class="row"><span class="lbl">Sitios en</span><div class="seg">${[[1,'Un lado'],[2,'Dos lados'],[4,'Alrededor']].map(([v,l])=>`<button class="btn" data-sides="${v}" aria-pressed="${(t.sides||1)===v}">${l}</button>`).join('')}</div></div>`:''}
       <div class="row"><label class="nmf">Nombre o número <input id="tname" type="text" maxlength="20" value="${esc(isl&&isl.tables.find(x=>String(x.name||'').trim())?isl.label:'')}" placeholder="${esc(auto)}"></label><span class="lbl">Color</span><div class="sw">${TCOL.map(c=>`<button class="swb" data-color="${c}" style="--sw:${c||'var(--wood)'}" aria-pressed="${(t.color||'')===c}" aria-label="${c?'Color '+c:'Madera'}"></button>`).join('')}</div></div>
-      ${seps?`<div class="row">${seps2}${seps}</div>`:''}
+      <div class="row"><div class="seg" role="group" aria-label="Unión con otras mesas"><button class="btn" data-solo="0" aria-pressed="${!t.solo}">🔗 Se une a las que toca</button><button class="btn" data-solo="1" aria-pressed="${!!t.solo}">Va sola</button></div>${!t.solo&&seps?seps2+seps:''}</div>
       <div class="row"><button class="btn" data-act="rotl" aria-label="Girar a la izquierda">↺</button><button class="btn" data-act="rotr" aria-label="Girar a la derecha">↻</button><button class="btn" data-act="rot90">Girar 90°</button><span class="note">${t.rot||0}°</span><button class="btn" data-act="dup">Duplicar</button><button class="btn warn" data-act="deltable">Quitar mesa</button><button class="btn" data-act="unsel">Cerrar</button></div>
-      <p class="note" style="margin:6px 0 0">Gira la mesa arrastrando el círculo ↻ de arriba. Estira desde el punto naranja para cambiar el tamaño. Las mesas pegadas cuentan como una; usa Separar para que cuenten como distintas.</p></div>`}
+      <p class="note" style="margin:6px 0 0">Gira la mesa arrastrando el círculo ↻ de arriba. Estira desde el punto naranja para cambiar el tamaño. Las mesas pegadas cuentan como una salvo que elijas "Va sola" o pongas un Separador.</p></div>`}
+  else if(selC&&(L.cuts||[]).some(c=>c.id===selC))ctx=`<div class="ctx"><div class="row"><b>Separador</b><button class="btn" data-act="cutrot">Girar 90°</button><button class="btn warn" data-act="delcut">Quitar separador</button><button class="btn" data-act="unsel">Cerrar</button></div><p class="note" style="margin:6px 0 0">Arrastra sus puntas para colocarlo, o la línea para moverlo. Divide en dos el grupo de mesas que toca, siguiendo su dirección: cada lado cuenta como una mesa distinta.</p></div>`;
   else if(selS){const seat=L.seats.find(s=>s.id===selS),nm=seat&&seat.who,s=nm&&studs(g).find(x=>x.name===nm),team=s&&s.team&&teamsOf(g).find(x=>x[0]===s.team);
     ctx=`<div class="ctx"><div class="row"><b>${s?esc(s.name)+(team?' · grupo '+esc(s.team):''):'Sitio libre'}</b>${team?`<button class="btn pri" data-act="rotteam">Cambiar orden del grupo ${esc(s.team)}</button>`:''}${s&&!team?`<button class="btn" data-act="vacate">Dejar sin sitio</button>`:''}<button class="btn" data-act="lock" aria-pressed="${!!(seat&&seat.lock)}">${seat&&seat.lock?'🔒 Bloqueado':'🔓 Bloquear sitio'}</button><button class="btn warn" data-act="delseat">Quitar sitio</button><button class="btn" data-act="unsel">Cancelar</button></div>
       <p class="note" style="margin:6px 0 0">${s?`Toca otro sitio para cambiarlo${team?'. En otra mesa se mueve todo el grupo':''}. `:'Toca un nombre de "Sin sitio" para sentarlo aquí. '}Arrastra el sitio para moverlo. Un sitio bloqueado no cambia al reorganizar${s?'':' y queda sin usar'}.</p></div>`}
   else if(selTray)ctx=`<div class="ctx"><div class="row"><b>${esc(selTray)}</b><span class="note">Toca un sitio para sentarlo.</span><button class="btn" data-act="unsel">Cancelar</button></div></div>`;
-  else ctx=`<div class="ctx idle"><span class="note">Arrastra mesas y sitios. Toca una mesa para cambiar forma, sitios, girarla o quitarla. Las mesas pegadas cuentan como una.</span></div>`;
-  let out=`<div class="${FS?'fsw':''}"><div class="ebar"><div class="row"><span class="lbl">Añadir</span>${Object.keys(SHAPES).map(s=>`<button class="btn" data-add="${s}" title="Mesa ${SHAPES[s].toLowerCase()}">${icon(s)}<span class="tx">${SHAPES[s]}</span></button>`).join('')}<button class="btn" data-act="addseat">${icon('seat')}Sitio</button><span class="sv"></span><button class="btn pri done" data-act="done" style="margin-left:auto">Listo</button></div>
+  else ctx=`<div class="ctx idle"><span class="note">Arrastra mesas y sitios. Toca una mesa para cambiar forma, sitios, girarla o quitarla. Las mesas pegadas cuentan como una; con Separador divides por donde quieras.</span></div>`;
+  let out=`<div class="${FS?'fsw':''}"><div class="ebar"><div class="row"><span class="lbl">Añadir</span>${Object.keys(SHAPES).map(s=>`<button class="btn" data-add="${s}" title="Mesa ${SHAPES[s].toLowerCase()}">${icon(s)}<span class="tx">${SHAPES[s]}</span></button>`).join('')}<button class="btn" data-act="addseat">${icon('seat')}Sitio</button><button class="btn" data-act="addcut">${icon('cut')}Separador</button><span class="sv"></span><button class="btn pri done" data-act="done" style="margin-left:auto">Listo</button></div>
     <div class="row">${ctx}</div></div>`;
   out+=planBox(g,P,new Set(),true)+'</div>';
   out+=`<div class="row"><button class="btn pri" data-act="auto">Reorganizar alumnos</button>${keepSeg(g)}${!L.tables.length?others.map(o=>`<button class="btn" data-copy="${esc(o.id)}">Copiar mesas de ${esc(o.name)} (${esc(daysTxt(o))})</button>`).join(''):''}${undo&&undo.gid===g.id?`<button class="btn" data-act="undo">Deshacer</button>`:''}</div>`;
@@ -642,7 +669,7 @@ const seatBy=(L,id)=>L.seats.find(s=>s.id===id);
 function seatTap(g,id){
   const L=layoutOf(g),seat=seatBy(L,id);if(!seat)return;
   const valid=new Set(studs(g).map(s=>s.name)),occ=seat.who&&valid.has(seat.who)?seat.who:null;
-  selT=null;
+  selT=null;selC=null;
   const lockMsg='Ese sitio está bloqueado. Desbloquéalo para cambiarlo.';
   if((selTray||(selS&&selS!==id))&&seat.lock){toast(lockMsg);selS=null;selTray=null;return}
   if(selTray){const nm=selTray;selTray=null;selS=null;tryChange(g,c=>{c.seats.forEach(s=>{if(s.who===nm)s.who=null});seatBy(c,id).who=nm});return}
@@ -686,9 +713,12 @@ function blocked(L,t){ // seats of t that end up on top of another table
   return L.seats.filter(s=>s.t===t.id).filter(s=>{const p=toAbs(t,[s.lx,s.ly]);return others.some(P=>ptPolyD(p,P)<R2-6)}).length}
 function unblock(L){ // when tables are pushed together, turn a table round if that puts its seats on the free side
   for(let pass=0;pass<2;pass++)L.tables.forEach(t=>{const b=blocked(L,t);if(!b)return;const r0=t.rot||0;t.rot=(r0+180)%360;if(blocked(L,t)>=b)t.rot=r0})}
+// the point of the plan in the middle of what is on screen
+function viewCenter(){const sv=$('#plan').viewBox.baseVal,box=$('.planbox'),k=sv.width/$('#plan').getBoundingClientRect().width;return rotP([sv.x+(box.scrollLeft+box.clientWidth/2)*k,sv.y+(box.scrollTop+Math.min(box.clientHeight,400)/2)*k],-VR).map(r5)}
 function delSel(g){const L=layoutOf(g);
   if(selT){snapUndo(g);if(L.splits)L.splits=L.splits.filter(k=>!k.split('|').includes(selT));L.tables=L.tables.filter(x=>x.id!==selT);L.seats=L.seats.filter(s=>s.t!==selT);selT=null;saveCfg();toast('Mesa quitada. Puedes deshacerlo.');return true}
   if(selS){snapUndo(g);L.seats=L.seats.filter(s=>s.id!==selS);selS=null;saveCfg();return true}
+  if(selC){snapUndo(g);L.cuts=(L.cuts||[]).filter(c=>c.id!==selC);selC=null;saveCfg();toast('Separador quitado. Puedes deshacerlo.');return true}
   return false}
 
 /* ---------- events ---------- */
@@ -707,6 +737,7 @@ document.addEventListener('click',e=>{
   const L=g&&g.layout?layoutOf(g):null,sel=L&&L.tables.find(x=>x.id===selT);
   if(t.dataset.shape&&sel){const n=L.seats.filter(s=>s.t===sel.id).length;sel.shape=t.dataset.shape;if(sel.shape!=='rect'){const m=Math.max(sel.w,sel.h);sel.w=sel.h=Math.max(m,DEF[sel.shape].w)}else{sel.w=Math.max(sel.w,sel.h);sel.h=DEF.rect.h}regen(L,sel,n);saveCfg();render();return}
   if(t.dataset.sides&&sel){sel.sides=+t.dataset.sides;regen(L,sel,L.seats.filter(s=>s.t===sel.id).length);saveCfg();render();return}
+  if(t.dataset.solo!=null&&sel){if(t.dataset.solo==='1')sel.solo=true;else delete sel.solo;saveCfg();render();return}
   if(t.dataset.keep!=null){g.keepTables=t.dataset.keep==='1';saveCfg();render();return}
   if(t.dataset.color!=null&&sel){sel.color=t.dataset.color||undefined;if(!sel.color)delete sel.color;saveCfg();render();return}
   if((t.dataset.splitall||t.dataset.joinall)&&sel){const sp=new Set(L.splits||[]);touching(L,sel).forEach(o=>{const k=pairKey(sel.id,o.id);t.dataset.splitall?sp.add(k):sp.delete(k)});L.splits=[...sp];saveCfg();render();return}
@@ -718,12 +749,16 @@ document.addEventListener('click',e=>{
   if(a==='zfit'){fitZoom();return}
   if(a==='fs'){FS=!FS;zoom=1;render();if(FS)fitZoom();return}
   if(a==='vrot'){const nv=(VR+90)%360;try{localStorage.setItem('pyc1ui:giro:'+g.id,String(nv))}catch(e){}zoom=1;render();if(FS)fitZoom();return}
-  if(a==='editplan'){editPlan=true;setMode(g.id,'plano');selT=selS=selTray=null;zoom=1;render();fitZoom();return}
-  if(a==='done'){editPlan=false;selT=selS=selTray=null;zoom=1;render();if(FS)fitZoom();return}
-  if(a==='unsel'){selT=selS=selTray=null;render();return}
+  if(a==='editplan'){editPlan=true;setMode(g.id,'plano');selT=selS=selTray=selC=null;zoom=1;render();fitZoom();return}
+  if(a==='done'){editPlan=false;selT=selS=selTray=selC=null;zoom=1;render();if(FS)fitZoom();return}
+  if(a==='unsel'){selT=selS=selTray=selC=null;render();return}
+  if(a==='addcut'){const L2=layoutOf(g),[cx,cy]=viewCenter(),[dx,dy]=rotP([0,100],-VR),c={id:uid('c'),x1:cx-dx,y1:cy-dy,x2:cx+dx,y2:cy+dy};
+    L2.cuts=L2.cuts||[];L2.cuts.push(c);selC=c.id;selT=selS=selTray=null;saveCfg();render();toast('Arrastra las puntas del separador hasta donde quieras dividir.');return}
+  if(a==='cutrot'&&selC){const c=(layoutOf(g).cuts||[]).find(x=>x.id===selC);if(c){const mx=(c.x1+c.x2)/2,my=(c.y1+c.y2)/2,vx=(c.x2-c.x1)/2,vy=(c.y2-c.y1)/2;Object.assign(c,{x1:r5(mx+vy),y1:r5(my-vx),x2:r5(mx-vy),y2:r5(my+vx)});saveCfg()}render();return}
+  if(a==='delcut'){delSel(g);render();return}
   if(a==='addseat'){const L2=layoutOf(g);let s;
     if(sel){const mine=L2.seats.filter(x=>x.t===sel.id);let lx=sel.w/2+OFF,ly=0;while(mine.some(m=>Math.hypot(m.lx-lx,m.ly-ly)<SD))ly+=SD+6;s={id:uid('s'),t:sel.id,lx,ly,who:null};sel.auto=false}
-    else{const sv=$('#plan').viewBox.baseVal,box=$('.planbox'),k=sv.width/$('#plan').getBoundingClientRect().width;const[x,y]=rotP([sv.x+(box.scrollLeft+box.clientWidth/2)*k,sv.y+(box.scrollTop+Math.min(box.clientHeight,300)/2)*k],-VR).map(r5);s={id:uid('s'),t:null,lx:x,ly:y,who:null}}
+    else{const[x,y]=viewCenter();s={id:uid('s'),t:null,lx:x,ly:y,who:null}}
     L2.seats.push(s);selT=null;selS=s.id;saveCfg();render();return}
   if(a==='auto'){if(!layoutOf(g).seats.length){toast('Primero añade mesas.');return}snapUndo(g);g.layout=autoSeat(g);selS=selTray=null;saveCfg();render();toast('Alumnos reorganizados según grupos y cargadores.');return}
   if(a==='undo'&&undo&&undo.gid===g.id){g.layout=undo.layout;undo=null;saveCfg();render();return}
@@ -797,7 +832,10 @@ document.addEventListener('pointerdown',e=>{
   const g=grp(view),L=layoutOf(g),p=svgPt(svg,e),h=e.target.closest('[data-h]'),s=e.target.closest('[data-sk]'),t=e.target.closest('[data-t]');
   const bx=$('.planbox');drag={svg,g,L,sx:e.clientX,sy:e.clientY,moved:false,pid:e.pointerId,box:bx,sl:bx.scrollLeft,stp:bx.scrollTop};
   const rh=e.target.closest('[data-rot]');
-  if(rh){const tb=tOf(L,rh.dataset.rot);Object.assign(drag,{kind:'rot',t:tb,r0:tb.rot||0})}
+  const ce=e.target.closest('[data-ce]'),cu=e.target.closest('[data-cut]'),cutOf=id=>(L.cuts||[]).find(c=>c.id===id);
+  if(ce&&cutOf(ce.dataset.ce.split(':')[0])){const[id,k]=ce.dataset.ce.split(':');Object.assign(drag,{kind:'cend',c:cutOf(id),k})}
+  else if(cu&&cutOf(cu.dataset.cut)){const c=cutOf(cu.dataset.cut);Object.assign(drag,{kind:'cut',c,p0:[p.x,p.y],c0:{...c}})}
+  else if(rh){const tb=tOf(L,rh.dataset.rot);Object.assign(drag,{kind:'rot',t:tb,r0:tb.rot||0})}
   else if(h){const tb=tOf(L,h.dataset.h);Object.assign(drag,{kind:'size',t:tb,w0:tb.w,h0:tb.h,seats0:clone(L.seats.filter(x=>x.t===tb.id))})}
   else if(s){const seat=seatBy(L,s.dataset.sk),xy=seatXY(L,seat);Object.assign(drag,{kind:'seat',seat,dx:xy[0]-p.x,dy:xy[1]-p.y})}
   else if(t){const tb=tOf(L,t.dataset.t);Object.assign(drag,{kind:'table',t:tb,dx:tb.x-p.x,dy:tb.y-p.y})}
@@ -808,7 +846,9 @@ document.addEventListener('pointermove',e=>{
   if(!drag||e.pointerId!==drag.pid)return;if(!drag.moved&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<6)return;drag.moved=true;
   if(drag.kind==='bg'){drag.box.scrollLeft=drag.sl-(e.clientX-drag.sx);drag.box.scrollTop=drag.stp-(e.clientY-drag.sy);return}
   const p=svgPt(drag.svg,e),L=drag.L;
-  if(drag.kind==='table'){drag.t.x=r5(p.x+drag.dx);drag.t.y=r5(p.y+drag.dy);snapTable(L,drag.t)}
+  if(drag.kind==='cend'){drag.c['x'+drag.k]=r5(p.x);drag.c['y'+drag.k]=r5(p.y)}
+  else if(drag.kind==='cut'){const dx=r5(p.x-drag.p0[0]),dy=r5(p.y-drag.p0[1]),c0=drag.c0;Object.assign(drag.c,{x1:c0.x1+dx,y1:c0.y1+dy,x2:c0.x2+dx,y2:c0.y2+dy})}
+  else if(drag.kind==='table'){drag.t.x=r5(p.x+drag.dx);drag.t.y=r5(p.y+drag.dy);snapTable(L,drag.t)}
   else if(drag.kind==='seat'){const s=drag.seat,xy=[r5(p.x+drag.dx),r5(p.y+drag.dy)],t=s.t&&tOf(L,s.t);if(t){[s.lx,s.ly]=toLoc(t,xy).map(Math.round)}else{[s.lx,s.ly]=xy}}
   else if(drag.kind==='rot'){const t=drag.t;let a=Math.atan2(p.y-t.y,p.x-t.x)*180/Math.PI+90;a=((Math.round(a/15)*15)%360+360)%360;t.rot=a}
   else if(drag.kind==='size'){const t=drag.t,[lx,ly]=toLoc(t,[p.x,p.y]);t.w=Math.max(50,r5(2*Math.abs(lx)));t.h=Math.max(40,r5(2*Math.abs(ly)));
@@ -818,8 +858,9 @@ document.addEventListener('pointermove',e=>{
 });
 function endDrag(){
   if(!drag)return;const d=drag;drag=null;
-  if(d.kind==='bg'){if(!d.moved){selT=selS=selTray=null;render()}return}
-  if(!d.moved){if(d.kind==='seat')seatTap(d.g,d.seat.id);else if(d.kind==='table'){selT=d.t.id;selS=selTray=null}render();return}
+  if(d.kind==='bg'){if(!d.moved){selT=selS=selTray=selC=null;render()}return}
+  if(!d.moved){if(d.kind==='seat')seatTap(d.g,d.seat.id);else if(d.kind==='table'){selT=d.t.id;selS=selTray=selC=null}else if(d.kind==='cut'||d.kind==='cend'){selC=d.c.id;selT=selS=selTray=null}render();return}
+  if(d.kind==='cut'||d.kind==='cend')selC=d.c.id;
   if(d.kind==='seat'){const L=d.L,s=d.seat,xy=seatXY(L,s);let best=null,bd=R2+45;L.tables.forEach(t=>{const dd=ptPolyD(xy,verts(t).map(q=>toAbs(t,q)));if(dd<bd){bd=dd;best=t}});
     if(best){best.auto=false;s.t=best.id;[s.lx,s.ly]=toLoc(best,xy).map(Math.round)}else{const old=s.t&&tOf(L,s.t);if(old)old.auto=false;s.t=null;[s.lx,s.ly]=xy}selS=null}
   if(d.kind==='table')unblock(d.L);
@@ -868,7 +909,7 @@ addEventListener('storage',e=>{if(e.key&&e.key.startsWith(KEY)&&!drag&&!editing(
 {const App=plug('App');
   if(App)App.addListener('backButton',ev=>{
     if(FS){FS=false;zoom=1;render()}
-    else if(selT||selS||selTray){selT=selS=selTray=null;render()}
+    else if(selT||selS||selTray){selT=selS=selTray=selC=null;render()}
     else if(editPlan){editPlan=false;render()}
     else if(ev&&ev.canGoBack)history.back();
     else App.exitApp()})}
