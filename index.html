@@ -111,9 +111,17 @@ main{padding:20px max(4vw,16px) 40px;max-width:1240px}
 .planbox{overflow:auto;border:1px solid var(--line);border-radius:14px;background:var(--floor);max-height:72vh}
 .planbox.edit{background-image:radial-gradient(var(--line) 1.2px,transparent 1.2px);background-size:22px 22px}
 .planbox svg{display:block;margin:0 auto}
-.zoom{position:absolute;top:8px;right:8px;display:flex;gap:4px;z-index:2}
-.zoom button{font:inherit;font-weight:700;font-size:18px;min-width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;padding:0 10px}
-.zoom button.t{font-size:14px}
+.pbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.pbar button{font:inherit;font-weight:600;font-size:15px;min-width:42px;height:42px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;padding:0 12px;white-space:nowrap}
+.pbar button.pri{background:var(--green);color:#fff;border-color:var(--green)}
+.pbar button.z{font-size:20px;font-weight:700;padding:0}
+.pbar .pinfo{font-weight:700;margin-right:auto;font-family:"Inter Tight",Inter,Roboto,sans-serif;font-size:18px}
+.planbox{touch-action:pan-x pan-y}
+body.fs{overflow:hidden}
+.fsw{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column;padding:calc(8px + env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+.fsw .ebar{position:static;padding-top:0}
+.fsw .planwrap{flex:1;min-height:0;display:flex;flex-direction:column;margin-top:8px}
+.fsw .planbox{flex:1;max-height:none}
 svg text{font-family:Inter,system-ui,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}
 .tbody{fill:var(--wood);stroke:var(--woodline);stroke-width:2}
 .edit .tb{cursor:grab;touch-action:none}
@@ -175,7 +183,7 @@ select.tsel{font:inherit;font-size:16px;min-height:40px;padding:4px 8px;border-r
 .x{font:inherit;min-width:44px;min-height:44px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--mute);cursor:pointer;font-size:18px}
 .bk{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#2a0b05;color:#fff;padding:10px 16px;border-radius:10px;font-size:15px;display:none;max-width:calc(100% - 32px);z-index:5}
-@media(max-width:600px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.seat{min-height:120px}.pc{font-size:26px}.ebar .btn{font-size:14px}
+@media(max-width:600px){.row .btn,.seg .btn{font-size:15px;min-height:42px;padding:6px 12px}.pbar{gap:4px}.pbar button{padding:0 8px;font-size:14px}.pbar button.z{min-width:40px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.seat{min-height:120px}.pc{font-size:26px}.ebar .btn{font-size:14px}
   .ebar .row,.ctx .row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.ebar .tx,.ebar .lbl,.ctx .note{display:none}.ebar .done{order:-1;margin-left:0!important}.ctx b{white-space:nowrap}.ebar .row>*,.ctx .row>*{flex:none}.ctx{padding:8px}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
@@ -204,6 +212,7 @@ const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 const uid=p=>(p||'t')+Math.random().toString(36).slice(2,9);
 const clone=o=>JSON.parse(JSON.stringify(o));
 let cfg=null,prog={},view='',armReset=false,armRestore=false,keepRs='',armDel=null;
+let FS=false,VR=0,pinch=null;
 let editPlan=false,selT=null,selS=null,selTray=null,zoom=1,drag=null,undo=null,lastView='';
 const modes={};
 const getMode=id=>{try{return modes[id]||localStorage.getItem('modo:'+id)}catch(e){return modes[id]}};
@@ -211,7 +220,7 @@ const setMode=(id,m)=>{modes[id]=m;try{localStorage.setItem('modo:'+id,m)}catch(
 const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',4500)};
 
 /* ---------- saving: everything stays on this device ---------- */
-const KEY='pyc1:',VERSION='1.0';
+const KEY='pyc1:',VERSION='1.1';
 const sget=k=>{try{const v=localStorage.getItem(KEY+k);return v?JSON.parse(v):null}catch(e){return null}};
 let svState='ok';
 const svHTML=()=>svState==='bad'?'⚠ No se ha podido guardar':'✓ Guardado';
@@ -400,10 +409,11 @@ function render(){
   const h=location.hash.slice(1);
   view=h==='editar'||grp(h)?h:defView();
   const pb=$('.planbox'),keep=view===lastView&&pb?[pb.scrollLeft,pb.scrollTop]:null;
-  if(view!==lastView){editPlan=false;selT=selS=selTray=null;zoom=1;undo=null}
+  if(view!==lastView){editPlan=false;selT=selS=selTray=null;zoom=1;undo=null;FS=false}
   lastView=view;
   $('#tabs').innerHTML=cfg.groups.map(g=>`<a class="tab" href="#${esc(g.id)}"${g.id===view?' aria-current="page"':''}>${label(g)}</a>`).join('')+`<a class="tab" href="#editar"${view==='editar'?' aria-current="page"':''}>Editar<small>clases, alumnos, PCs</small></a>`;
   if(view==='editar')renderEdit();else if(view==='inicio')renderWelcome();else renderClass(grp(view));
+  document.body.classList.toggle('fs',!!$('.fsw'));if(!$('.fsw'))FS=false;
   const nb=$('.planbox');if(nb){sizePlan();if(keep){nb.scrollLeft=keep[0];nb.scrollTop=keep[1]}}
   setSv(svState);
 }
@@ -426,7 +436,7 @@ function renderClass(g){
   }else if(!has){
     out+=`<div class="empty"><h2>Aún no has dibujado esta aula</h2><p>Pon las mesas como están en la clase. Luego los alumnos se reparten solos según sus grupos y los cargadores.</p><button class="btn pri" data-act="editplan">Dibujar el aula</button></div>`;
   }else{
-    out+=planBox(g,P,on,false)+legend()+warns(g,P)+
+    out+=`<div class="${FS?'fsw':''}">${planBox(g,P,on,false,`${done} de ${n} colocados`)}</div>`+legend()+warns(g,P)+
       `<div class="row"><button class="btn${armReset?' warn':''}" data-act="reset">${armReset?'Toca otra vez para desmarcar todo':'Desmarcar todo'}</button><span class="note">Toca un sitio cuando su PC esté colocado. Se reinicia solo cada día.</span></div>`;
   }
   if(!editPlan)out+=panel(g,P);
@@ -452,7 +462,7 @@ function warns(g,P,edit){
   return`<ul class="warns">${out.map(t=>`<li>${t}</li>`).join('')}${tip?`<li class="tip">${tip}</li>`:''}</ul>`;
 }
 
-function rotHandle(t){const y=-(t.h/2+OFF+R2+34);return`<line class="rstem" x1="0" y1="${-t.h/2}" x2="0" y2="${y+20}"/><g class="rh" data-rot="${t.id}" transform="translate(0 ${y}) rotate(${-(t.rot||0)})"><circle r="22"/><text>↻</text></g>`}
+function rotHandle(t){const y=-(t.h/2+OFF+R2+34);return`<line class="rstem" x1="0" y1="${-t.h/2}" x2="0" y2="${y+20}"/><g class="rh" data-rot="${t.id}" transform="translate(0 ${y}) rotate(${-(t.rot||0)-VR})"><circle r="22"/><text>↻</text></g>`}
 function planInner(g,P,on,edit){
   const L=P.L,I=P.I,bySeat=new Map();P.st.forEach(s=>{if(s.sid)bySeat.set(s.sid,s)});
   const short=v=>v.length>10?v.slice(0,9)+'…':v;
@@ -466,9 +476,9 @@ function planInner(g,P,on,edit){
     const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d,ext=P=>Math.max(...P.map(([x,y])=>(x-a.x)*ux+(y-a.y)*uy));
     const along=Math.min(...[A,B].map(P=>{const v=P.map(([x,y])=>-(x-a.x)*uy+(y-a.y)*ux);return Math.max(...v)-Math.min(...v)}))*0.42,mx=a.x+ux*ext(A),my=a.y+uy*ext(A);
     out+=`<line class="sep" x1="${(mx-uy*along).toFixed(1)}" y1="${(my+ux*along).toFixed(1)}" x2="${(mx+uy*along).toFixed(1)}" y2="${(my-ux*along).toFixed(1)}"/>`});
-  I.islands.forEach(isl=>{if(isl.tables.length)out+=`<text class="ilab${isl.tables.some(t=>t.color)?' dk':''}" x="${isl.cx.toFixed(0)}" y="${isl.cy.toFixed(0)}">${esc(isl.label.length>12?isl.label.slice(0,11)+'…':isl.label)}</text>`});
+  I.islands.forEach(isl=>{if(isl.tables.length)out+=`<text class="ilab${isl.tables.some(t=>t.color)?' dk':''}" transform="translate(${isl.cx.toFixed(0)} ${isl.cy.toFixed(0)})${VR?` rotate(${-VR})`:''}">${esc(isl.label.length>12?isl.label.slice(0,11)+'…':isl.label)}</text>`});
   out+=P.chunks.filter(c=>c.length>1&&c[0].sid).map(c=>`<polyline class="link" points="${c.map(s=>s.xy.map(v=>v.toFixed(1)).join(',')).join(' ')}" style="stroke:${c[0].col}"/>`).join('');
-  L.seats.forEach(seat=>{const p=I.pos.get(seat.id),s=bySeat.get(seat.id),pick=edit&&selS===seat.id,tr=`transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})"`,mesa=mesaTxt(I.islands[p.isl].label),lk=seat.lock?`<text class="lk" x="25" y="25">🔒</text>`:'';
+  L.seats.forEach(seat=>{const p=I.pos.get(seat.id),s=bySeat.get(seat.id),pick=edit&&selS===seat.id,tr=`transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})${VR?` rotate(${-VR})`:''}"`,mesa=mesaTxt(I.islands[p.isl].label),lk=seat.lock?`<text class="lk" x="25" y="25">🔒</text>`:'';
     if(!s){out+=`<g class="st free" data-sk="${seat.id}" ${tr} role="button" tabindex="0" aria-label="${esc(mesa)}, sitio libre${seat.lock?', bloqueado':''}"><circle class="sc" r="${R2}"/><text class="sn">${seat.lock?'no usar':'libre'}</text>${lk}${pick?`<circle class="ring" r="${R2+8}"/>`:''}</g>`;return}
     const isOn=!edit&&on.has(s.name),al=`${mesa}, ${s.pc==null?'sin PC':'PC '+s.pc}, ${s.name}, ${chipText(s)}${isOn?', colocado':''}${seat.lock?', sitio bloqueado':''}`;
     out+=`<g class="st${isOn?' on':''}" ${edit?`data-sk="${seat.id}"`:`data-nm="${esc(s.name)}" aria-pressed="${isOn}"`} ${tr} style="--c:${s.col}" role="button" tabindex="0" aria-label="${esc(al)}">
@@ -480,17 +490,24 @@ function planInner(g,P,on,edit){
 }
 function bounds(P){let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;const add=(x,y,r)=>{x0=Math.min(x0,x-r);y0=Math.min(y0,y-r);x1=Math.max(x1,x+r);y1=Math.max(y1,y+r)};
   P.I.poly.forEach(ps=>ps.forEach(([x,y])=>add(x,y,0)));P.I.pos.forEach(p=>add(p.x,p.y,R2+2));return x0===Infinity?null:[x0,y0,x1,y1]}
-function planBox(g,P,on,edit){
-  const b=bounds(P);let vb;
+// turning the view: a long row of tables reads better upright on a phone held upright
+const rotP=([x,y],a)=>{const c=Math.round(Math.cos(rad(a))),s=Math.round(Math.sin(rad(a)));return[x*c-y*s,x*s+y*c]};
+function viewRot(g,b){let v=null;try{v=localStorage.getItem('pyc1ui:giro:'+g.id)}catch(e){}if(v!=null&&v!=='')return Number(v)||0;
+  if(!b)return 0;const narrow=innerWidth<700&&innerWidth<innerHeight;return narrow&&(b[2]-b[0])>(b[3]-b[1])*1.3?90:0}
+const planSvg=(g,P,on,edit)=>`<g class="vr"${VR?` transform="rotate(${VR})"`:''}>${planInner(g,P,on,edit)}</g>`;
+function planBox(g,P,on,edit,info){
+  let b=bounds(P),vb;VR=viewRot(g,b);
+  if(b&&VR){const cs=[[b[0],b[1]],[b[2],b[1]],[b[2],b[3]],[b[0],b[3]]].map(p=>rotP(p,VR)),xs=cs.map(p=>p[0]),ys=cs.map(p=>p[1]);b=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]}
   if(!b)vb=[0,0,1000,620];
   else if(edit){const pad=200;vb=[b[0]-pad,b[1]-pad,Math.max(1000,b[2]-b[0]+2*pad),Math.max(620,b[3]-b[1]+2*pad)]}
   else{const pad=24;vb=[b[0]-pad,b[1]-pad,b[2]-b[0]+2*pad,b[3]-b[1]+2*pad]}
   vb=vb.map(v=>Math.round(v));
   const hint=!b?`<text x="500" y="310" style="font-size:22px;fill:var(--mute)">Añade mesas con los botones de arriba</text>`:'';
-  return`<div class="planwrap"><div class="zoom"><button data-act="zout" aria-label="Alejar">−</button><button data-act="zin" aria-label="Acercar">+</button><button class="t" data-act="zfit">Ajustar</button></div>
-    <div class="planbox${edit?' edit':''}"><svg id="plan" viewBox="${vb.join(' ')}" xmlns="http://www.w3.org/2000/svg" aria-label="Plano del aula">${hint}${planInner(g,P,on,edit)}</svg></div></div>`;
+  return`<div class="planwrap"><div class="pbar">${FS&&info?`<span class="pinfo">${esc(info)}</span>`:''}<button class="z" data-act="zout" aria-label="Alejar">−</button><button class="z" data-act="zin" aria-label="Acercar">+</button><button data-act="zfit">Ajustar</button><button data-act="vrot" aria-label="Girar la vista del plano">⟳ Girar</button><button data-act="fs"${FS?' class="pri"':''}>${FS?'✕ Cerrar':'⛶ Ampliar'}</button></div>
+    <div class="planbox${edit?' edit':''}"><svg id="plan" viewBox="${vb.join(' ')}" xmlns="http://www.w3.org/2000/svg" aria-label="Plano del aula">${hint}${planSvg(g,P,on,edit)}</svg></div></div>`;
 }
 function scales(){const box=$('.planbox'),svg=$('#plan');if(!box||!svg)return null;const vb=svg.getAttribute('viewBox').split(' ').map(Number),fit=(box.clientWidth-2)/vb[2],base=Math.min(1.1,Math.max(fit,.6));return{box,svg,vb,fit,base}}
+function fitZoom(){const s=scales();if(!s)return;const h=$('.fsw')?s.box.clientHeight-2:innerHeight*.72;zoom=Math.min(4,Math.max(.3,Math.min(s.fit,h/s.vb[3])/s.base));sizePlan()}
 function sizePlan(){const s=scales();if(!s)return;const k=s.base*zoom;s.svg.setAttribute('width',Math.round(s.vb[2]*k));s.svg.setAttribute('height',Math.round(s.vb[3]*k))}
 
 const TCOL=['','#cfe3f5','#d9ecc9','#f6d6d6','#e6dcf5','#f7e7b4','#b9d8d2','#d8d8d8'];
@@ -516,9 +533,9 @@ function editView(g,gi,P){
       <p class="note" style="margin:6px 0 0">${s?`Toca otro sitio para cambiarlo${team?'. En otra mesa se mueve todo el grupo':''}. `:'Toca un nombre de "Sin sitio" para sentarlo aquí. '}Arrastra el sitio para moverlo. Un sitio bloqueado no cambia al reorganizar${s?'':' y queda sin usar'}.</p></div>`}
   else if(selTray)ctx=`<div class="ctx"><div class="row"><b>${esc(selTray)}</b><span class="note">Toca un sitio para sentarlo.</span><button class="btn" data-act="unsel">Cancelar</button></div></div>`;
   else ctx=`<div class="ctx idle"><span class="note">Arrastra mesas y sitios. Toca una mesa para cambiar forma, sitios, girarla o quitarla. Las mesas pegadas cuentan como una.</span></div>`;
-  let out=`<div class="ebar"><div class="row"><span class="lbl">Añadir</span>${Object.keys(SHAPES).map(s=>`<button class="btn" data-add="${s}" title="Mesa ${SHAPES[s].toLowerCase()}">${icon(s)}<span class="tx">${SHAPES[s]}</span></button>`).join('')}<button class="btn" data-act="addseat">${icon('seat')}Sitio</button><span class="sv"></span><button class="btn pri done" data-act="done" style="margin-left:auto">Listo</button></div>
+  let out=`<div class="${FS?'fsw':''}"><div class="ebar"><div class="row"><span class="lbl">Añadir</span>${Object.keys(SHAPES).map(s=>`<button class="btn" data-add="${s}" title="Mesa ${SHAPES[s].toLowerCase()}">${icon(s)}<span class="tx">${SHAPES[s]}</span></button>`).join('')}<button class="btn" data-act="addseat">${icon('seat')}Sitio</button><span class="sv"></span><button class="btn pri done" data-act="done" style="margin-left:auto">Listo</button></div>
     <div class="row">${ctx}</div></div>`;
-  out+=planBox(g,P,new Set(),true);
+  out+=planBox(g,P,new Set(),true)+'</div>';
   out+=`<div class="row"><button class="btn pri" data-act="auto">Reorganizar alumnos</button>${keepSeg(g)}${!L.tables.length?others.map(o=>`<button class="btn" data-copy="${esc(o.id)}">Copiar mesas de ${esc(o.name)} (${esc(daysTxt(o))})</button>`).join(''):''}${undo&&undo.gid===g.id?`<button class="btn" data-act="undo">Deshacer</button>`:''}</div>`;
   const un=P.unseated;
   out+=`<div class="tray"><span class="lbl">Sin sitio</span>${un.length?un.map(s=>`<button class="btn" data-tray="${esc(s.name)}" aria-pressed="${selTray===s.name}">${esc(s.name)}${s.pc!=null?' · PC '+esc(s.pc):''}</button>`).join(''):'<span class="note">Todos tienen sitio.</span>'}</div>`;
@@ -686,13 +703,15 @@ document.addEventListener('click',e=>{
   if(a==='lock'&&selS){const st0=seatBy(layoutOf(g),selS);if(st0){st0.lock=!st0.lock;if(!st0.lock)delete st0.lock;saveCfg()}render();return}
   if(a==='chg+'||a==='chg-'){cfg.chargers=Math.max(0,(Number(cfg.chargers)||0)+(a==='chg+'?1:-1));saveCfg();render();return}
   if(a==='zin'||a==='zout'){zoom=Math.min(4,Math.max(.3,zoom*(a==='zin'?1.25:.8)));sizePlan();return}
-  if(a==='zfit'){const s=scales();if(s)zoom=s.fit/s.base;sizePlan();return}
+  if(a==='zfit'){fitZoom();return}
+  if(a==='fs'){FS=!FS;zoom=1;render();if(FS)fitZoom();return}
+  if(a==='vrot'){const nv=(VR+90)%360;try{localStorage.setItem('pyc1ui:giro:'+g.id,String(nv))}catch(e){}zoom=1;render();if(FS)fitZoom();return}
   if(a==='editplan'){editPlan=true;setMode(g.id,'plano');selT=selS=selTray=null;render();return}
   if(a==='done'){editPlan=false;selT=selS=selTray=null;render();return}
   if(a==='unsel'){selT=selS=selTray=null;render();return}
   if(a==='addseat'){const L2=layoutOf(g);let s;
     if(sel){const mine=L2.seats.filter(x=>x.t===sel.id);let lx=sel.w/2+OFF,ly=0;while(mine.some(m=>Math.hypot(m.lx-lx,m.ly-ly)<SD))ly+=SD+6;s={id:uid('s'),t:sel.id,lx,ly,who:null};sel.auto=false}
-    else{const sv=$('#plan').viewBox.baseVal,box=$('.planbox'),k=sv.width/$('#plan').getBoundingClientRect().width;const x=r5(sv.x+(box.scrollLeft+box.clientWidth/2)*k),y=r5(sv.y+(box.scrollTop+Math.min(box.clientHeight,300)/2)*k);s={id:uid('s'),t:null,lx:x,ly:y,who:null}}
+    else{const sv=$('#plan').viewBox.baseVal,box=$('.planbox'),k=sv.width/$('#plan').getBoundingClientRect().width;const[x,y]=rotP([sv.x+(box.scrollLeft+box.clientWidth/2)*k,sv.y+(box.scrollTop+Math.min(box.clientHeight,300)/2)*k],-VR).map(r5);s={id:uid('s'),t:null,lx:x,ly:y,who:null}}
     L2.seats.push(s);selT=null;selS=s.id;saveCfg();render();return}
   if(a==='auto'){if(!layoutOf(g).seats.length){toast('Primero añade mesas.');return}snapUndo(g);g.layout=autoSeat(g);selS=selTray=null;saveCfg();render();toast('Alumnos reorganizados según grupos y cargadores.');return}
   if(a==='undo'&&undo&&undo.gid===g.id){g.layout=undo.layout;undo=null;saveCfg();render();return}
@@ -737,6 +756,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('keydown',e=>{
   const el=e.target;
+  if(e.key==='Escape'&&FS){FS=false;zoom=1;render();return}
   if(editPlan&&(e.key==='Delete'||e.key==='Backspace')&&!/INPUT|SELECT|TEXTAREA/.test(el.tagName)){if(delSel(grp(view))){e.preventDefault();render()}return}
   if((e.key==='Enter'||e.key===' ')&&el.matches&&el.matches('#plan [role=button]')){e.preventDefault();
     if(editPlan&&el.dataset.sk){seatTap(grp(view),el.dataset.sk);render()}else el.dispatchEvent(new MouseEvent('click',{bubbles:true}))}
@@ -758,10 +778,10 @@ $('#main').addEventListener('change',e=>{
 });
 
 // edit mode: drag tables, seats and the size handle; a press without moving is a tap
-const svgPt=(svg,e)=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())};
-function redrawPlan(){const g=grp(view),svg=$('#plan');if(!svg)return;svg.innerHTML=planInner(g,plan(g),new Set(),true)}
+const svgPt=(svg,e)=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform((svg.querySelector('g.vr')||svg).getScreenCTM().inverse())};
+function redrawPlan(){const g=grp(view),svg=$('#plan');if(!svg)return;svg.innerHTML=planSvg(g,plan(g),new Set(),true)}
 document.addEventListener('pointerdown',e=>{
-  if(!editPlan||e.button>0)return;const svg=e.target.closest('#plan');if(!svg)return;
+  if(!editPlan||e.button>0||drag||pinch)return;const svg=e.target.closest('#plan');if(!svg)return;
   const g=grp(view),L=layoutOf(g),p=svgPt(svg,e),h=e.target.closest('[data-h]'),s=e.target.closest('[data-sk]'),t=e.target.closest('[data-t]');
   drag={svg,g,L,sx:e.clientX,sy:e.clientY,moved:false};
   const rh=e.target.closest('[data-rot]');
@@ -795,6 +815,14 @@ function endDrag(){
 document.addEventListener('pointerup',endDrag);document.addEventListener('pointercancel',()=>{if(drag&&drag.kind==='bg'){drag=null;return}endDrag()});
 addEventListener('hashchange',()=>{armReset=false;render()});
 addEventListener('resize',()=>sizePlan());
+document.addEventListener('touchstart',e=>{const box=e.target.closest&&e.target.closest('.planbox');if(!box||e.touches.length!==2)return;
+  if(drag){if(drag.moved)endDrag();else drag=null}
+  const bx=$('.planbox'),[a,b]=e.touches,r=bx.getBoundingClientRect(),mx=(a.clientX+b.clientX)/2-r.left,my=(a.clientY+b.clientY)/2-r.top;
+  pinch={d0:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)||1,z0:zoom,mx,my,px:(bx.scrollLeft+mx)/bx.scrollWidth,py:(bx.scrollTop+my)/bx.scrollHeight}},{passive:true});
+document.addEventListener('touchmove',e=>{if(!pinch||e.touches.length!==2)return;e.preventDefault();const[a,b]=e.touches,d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+  zoom=Math.min(4,Math.max(.3,pinch.z0*d/pinch.d0));sizePlan();const bx=$('.planbox');if(bx){bx.scrollLeft=pinch.px*bx.scrollWidth-pinch.mx;bx.scrollTop=pinch.py*bx.scrollHeight-pinch.my}},{passive:false});
+document.addEventListener('touchend',e=>{if(pinch&&e.touches.length<2)pinch=null});
+document.addEventListener('touchcancel',()=>{pinch=null});
 const editing=()=>{const el=document.activeElement;return!!el&&$('#main').contains(el)&&(el.tagName==='TEXTAREA'||el.tagName==='INPUT'&&/text|number/.test(el.type)||view==='editar'&&el.tagName==='SELECT')};
 
 /* ---------- inside the Android app: native plugins ---------- */
@@ -826,7 +854,8 @@ addEventListener('storage',e=>{if(e.key&&e.key.startsWith(KEY)&&!drag&&!editing(
 // Android back button inside the app: close what is open before leaving
 {const App=plug('App');
   if(App)App.addListener('backButton',ev=>{
-    if(selT||selS||selTray){selT=selS=selTray=null;render()}
+    if(FS){FS=false;zoom=1;render()}
+    else if(selT||selS||selTray){selT=selS=selTray=null;render()}
     else if(editPlan){editPlan=false;render()}
     else if(ev&&ev.canGoBack)history.back();
     else App.exitApp()})}
